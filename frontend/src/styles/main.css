@@ -315,183 +315,28 @@
 
 /* ==================== Theme Transition Animations ==================== */
 
-/* Disable default crossfade when running custom theme transitions */
-html.theme-vt-ink::view-transition-old(root),
-html.theme-vt-ink::view-transition-new(root),
-html.theme-vt-wiper::view-transition-old(root),
-html.theme-vt-wiper::view-transition-new(root) {
+html.theme-vt-spread::view-transition-old(root),
+html.theme-vt-spread::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
 }
 
-/* --- 1. Light -> Dark: Thrown Black Paint / Ink Splash --- */
-html.theme-vt-ink::view-transition-old(root) {
+html.theme-vt-spread::view-transition-old(root) {
   z-index: 1;
 }
 
-html.theme-vt-ink::view-transition-new(root) {
+html.theme-vt-spread::view-transition-new(root) {
   z-index: 2;
-  animation: inkSplashReveal 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: themeSpreadReveal 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-@keyframes inkSplashReveal {
-  0% {
-    clip-path: circle(0px at var(--theme-origin-x, 90%) var(--theme-origin-y, 40px));
+@keyframes themeSpreadReveal {
+  from {
+    clip-path: circle(0px at var(--theme-origin-x, 90%) var(--theme-origin-y, 32px));
   }
-  20% {
-    clip-path: circle(90px at var(--theme-origin-x, 90%) var(--theme-origin-y, 40px));
+  to {
+    clip-path: circle(var(--theme-max-radius, 1800px) at var(--theme-origin-x, 90%) var(--theme-origin-y, 32px));
   }
-  100% {
-    clip-path: circle(var(--theme-max-radius, 1800px) at var(--theme-origin-x, 90%) var(--theme-origin-y, 40px));
-  }
-}
-
-.theme-ink-overlay {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 99999;
-  overflow: hidden;
-}
-
-.theme-ink-svg {
-  position: fixed;
-  width: 300vmax;
-  height: 300vmax;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  overflow: visible;
-}
-
-.theme-ink-blob {
-  transform-origin: 0 0;
-  animation: inkBlobThrow 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes inkBlobThrow {
-  0% {
-    transform: scale(0.01) rotate(-18deg);
-    opacity: 0.96;
-  }
-  28% {
-    transform: scale(0.28) rotate(8deg);
-    opacity: 0.92;
-  }
-  62% {
-    transform: scale(0.95) rotate(-6deg);
-    opacity: 0.55;
-  }
-  100% {
-    transform: scale(1.9) rotate(4deg);
-    opacity: 0;
-  }
-}
-
-.theme-ink-droplet {
-  transform-origin: center;
-  animation: inkDropletFly 0.72s cubic-bezier(0.18, 0.9, 0.32, 1) forwards;
-}
-
-@keyframes inkDropletFly {
-  0% {
-    transform: translate(0, 0) scale(0.4);
-    opacity: 0.95;
-  }
-  45% {
-    transform: translate(var(--drop-x), var(--drop-y)) scale(1.25);
-    opacity: 0.85;
-  }
-  100% {
-    transform: translate(calc(var(--drop-x) * 2.2), calc(var(--drop-y) * 2.2)) scale(0.15);
-    opacity: 0;
-  }
-}
-
-/* --- 2. Dark -> Light: Diagonal Wiper / Eraser Sweep --- */
-html.theme-vt-wiper::view-transition-new(root) {
-  z-index: 1;
-}
-
-html.theme-vt-wiper::view-transition-old(root) {
-  z-index: 2;
-  animation: wiperEraseDark 0.86s cubic-bezier(0.32, 0, 0.2, 1) forwards;
-}
-
-@keyframes wiperEraseDark {
-  0% {
-    clip-path: polygon(-15% 0%, 115% 0%, 115% 100%, -15% 100%);
-  }
-  100% {
-    clip-path: polygon(118% 0%, 118% 0%, 102% 100%, 102% 100%);
-  }
-}
-
-.theme-wiper-overlay {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 99999;
-  overflow: hidden;
-}
-
-.theme-wiper-track {
-  position: absolute;
-  top: -12vh;
-  bottom: -12vh;
-  left: 0;
-  width: 140px;
-  display: flex;
-  align-items: stretch;
-  transform: translateX(-18vw) skewX(-9deg);
-  animation: wiperBladeSweep 0.86s cubic-bezier(0.32, 0, 0.2, 1) forwards;
-}
-
-@keyframes wiperBladeSweep {
-  0% {
-    transform: translateX(-18vw) skewX(-9deg);
-    opacity: 0.95;
-  }
-  10% {
-    opacity: 1;
-  }
-  92% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(118vw) skewX(-9deg);
-    opacity: 0;
-  }
-}
-
-/* Clean glistening trail left behind the wiper */
-.theme-wiper-sheen {
-  flex: 1;
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(191, 219, 254, 0.28) 55%,
-    rgba(255, 255, 255, 0.72) 100%
-  );
-}
-
-/* Realistic squeegee / whiteboard eraser bar */
-.theme-wiper-blade {
-  width: 20px;
-  display: flex;
-  box-shadow:
-    -14px 0 36px rgba(59, 130, 246, 0.35),
-    6px 0 24px rgba(0, 0, 0, 0.45);
-}
-
-.theme-wiper-grip {
-  width: 12px;
-  background: linear-gradient(180deg, #e2e8f0 0%, #f8fafc 45%, #cbd5e1 100%);
-  border-left: 1px solid rgba(255, 255, 255, 0.9);
-}
-
-.theme-wiper-edge {
-  width: 8px;
-  background: linear-gradient(180deg, #1d4ed8 0%, #2563eb 50%, #1e40af 100%);
 }
 
 /* ==================== Global Dark Mode Palette ==================== */
