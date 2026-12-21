@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Year;
 import java.util.List;
+import org.springframework.web.client.RestClient;
 
 @Service
 public class RequestService {
@@ -377,6 +378,77 @@ public class RequestService {
 
         return RequestDtos.RequestResponseDto.fromEntity(updated);
     }
+
+    @Transactional(readOnly = true)
+    public CertificateDownload downloadCertificate(String userId, String requestId) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+
+        RequestEntity request = requestRepository.findById(requestId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Request not found"));
+
+        boolean authorized = Constants.Role.ADMIN.equals(user.getRole())
+                || request.getStudentId().equals(user.getId())
+                || (Constants.Role.HOD.equals(user.getRole()) && user.getBranch() != null && user.getBranch().equals(request.getBranch()))
+                || (Constants.Role.CLASS_INCHARGE.equals(user.getRole())
+                    && user.getBranch() != null && user.getBranch().equals(request.getBranch())
+                    && user.getSection() != null && user.getSection().equals(request.getSection()));
+
+        if (!authorized) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Not authorized to download this certificate");
+        }
+
+        if (!Constants.Status.HOD_APPROVED.equals(request.getStatus())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Certificate is not yet approved");
+        }
+
+        String rawId = request.getCertificateId() != null && !request.getCertificateId().isBlank()
+                ? request.getCertificateId()
+                : "CollegeDocs-" + request.getId().substring(0, Math.min(8, request.getId().length()));
+        String safeName = rawId.replaceAll("[^A-Za-z0-9._-]", "_");
+        String filename = safeName.toLowerCase().endsWith(".pdf") ? safeName : safeName + ".pdf";
+
+        byte[] pdfBytes = null;
+        if (request.getCertificateUrl() != null && !request.getCertificateUrl().isBlank()) {
+            try {
+                pdfBytes = RestClient.create()
+                        .get()
+                        .uri(request.getCertificateUrl())
+                        .retrieve()
+                        .body(byte[].class);
+            } catch (Exception e) {
+                log.warn("Could not fetch stored certificate URL for {}; regenerating PDF", requestId, e);
+            }
+        }
+
+        if (pdfBytes == null || pdfBytes.length < 5) {
+            UserEntity student = userRepository.findById(request.getStudentId()).orElse(null);
+            String studentName = student != null && student.getName() != null ? student.getName() : "Student";
+            String branch = student != null ? student.getBranch() : request.getBranch();
+            pdfBytes = certificateService.renderPdfBytes(
+                    new CertificateService.CertificateData(
+                            studentName,
+                            request.getType(),
+                            rawId,
+                            request.getId(),
+                            request.getCourse(),
+                            branch,
+                            request.getYearOfStudy(),
+                            request.getAcademicSession(),
+                            request.getSemester(),
+                            request.getAttendancePercentage(),
+                            request.getReason()
+                    ),
+                    request.getCertificateUrl() != null && !request.getCertificateUrl().isBlank()
+                            ? request.getCertificateUrl()
+                            : certificateService.buildVerificationUrl(rawId)
+            );
+        }
+
+        return new CertificateDownload(filename, pdfBytes);
+    }
+
+    public record CertificateDownload(String filename, byte[] bytes) {}
 
     private void safeSendEmail(String to, String subject, String body, String name) {
         try {

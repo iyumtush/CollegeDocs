@@ -1,9 +1,15 @@
 package com.collegedocs.admin;
 
 import com.collegedocs.auth.AuthDtos;
+import com.collegedocs.common.ApiException;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -11,9 +17,11 @@ import java.util.Map;
 @RequestMapping("/api/admin")
 public class AdminController {
     private final AdminService adminService;
+    private final AdminReportService adminReportService;
 
-    public AdminController(AdminService adminService) {
+    public AdminController(AdminService adminService, AdminReportService adminReportService) {
         this.adminService = adminService;
+        this.adminReportService = adminReportService;
     }
 
     @GetMapping("/overview")
@@ -48,5 +56,39 @@ public class AdminController {
                 "message", msg,
                 "faculty", updated
         ));
+    }
+
+    @GetMapping("/records")
+    public ResponseEntity<AdminReportService.RecordsReportDto> getRecords(
+            @RequestParam(required = false) String branch,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String type
+    ) {
+        return ResponseEntity.ok(adminReportService.buildReport(branch, status, type));
+    }
+
+    @GetMapping("/records/export")
+    public ResponseEntity<byte[]> exportRecords(
+            @RequestParam(defaultValue = "pdf") String format,
+            @RequestParam(required = false) String branch,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String type
+    ) {
+        AdminReportService.ExportedFile file = switch (format.trim().toLowerCase()) {
+            case "pdf" -> adminReportService.exportPdf(branch, status, type);
+            case "xlsx", "excel" -> adminReportService.exportXlsx(branch, status, type);
+            case "csv" -> adminReportService.exportCsv(branch, status, type);
+            default -> throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Unsupported export format. Use pdf, xlsx, or csv.");
+        };
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(file.contentType()));
+        headers.setContentDisposition(
+                ContentDisposition.attachment()
+                        .filename(file.filename(), StandardCharsets.UTF_8)
+                        .build()
+        );
+        return ResponseEntity.ok().headers(headers).body(file.bytes());
     }
 }

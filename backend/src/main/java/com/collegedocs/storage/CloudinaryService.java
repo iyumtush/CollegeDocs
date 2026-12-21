@@ -58,10 +58,13 @@ public class CloudinaryService {
     @SuppressWarnings("unchecked")
     public String uploadRawPdf(byte[] pdfBytes, String certificateId) {
         try {
+            String publicId = certificateId.toLowerCase().endsWith(".pdf")
+                    ? certificateId
+                    : certificateId + ".pdf";
             Map<String, Object> result = getClient().uploader().upload(pdfBytes, ObjectUtils.asMap(
                     "resource_type", "raw",
                     "folder", "certificates",
-                    "public_id", certificateId,
+                    "public_id", publicId,
                     "overwrite", true
             ));
             return String.valueOf(result.get("secure_url"));

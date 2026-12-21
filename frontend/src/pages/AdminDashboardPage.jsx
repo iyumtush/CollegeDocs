@@ -20,6 +20,9 @@ import {
   UserCheck,
   FileText,
   GraduationCap,
+  Download,
+  FileSpreadsheet,
+  BarChart3,
 } from "lucide-react";
 import {
   Badge,
@@ -64,6 +67,19 @@ export default function AdminDashboardPage() {
   });
   const [facultyList, setFacultyList] = useState([]);
   const [studentsList, setStudentsList] = useState([]);
+  const [recordsReport, setRecordsReport] = useState({
+    generatedAt: "",
+    summary: { totalApplications: 0, approvedCount: 0, rejectedCount: 0, pendingCount: 0, withHodCount: 0 },
+    branchBreakdown: [],
+    certificateTypeSummary: {},
+    availableBranches: [],
+    availableTypes: [],
+    records: [],
+  });
+  const [reportBranch, setReportBranch] = useState("ALL");
+  const [reportStatus, setReportStatus] = useState("ALL");
+  const [reportType, setReportType] = useState("ALL");
+  const [exportingFormat, setExportingFormat] = useState(null);
   const [activeTab, setActiveTab] = useState("pending");
   const [roleFilter, setRoleFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -135,12 +151,76 @@ export default function AdminDashboardPage() {
     [token, handleLogout]
   );
 
+  const fetchRecords = useCallback(async () => {
+    if (!token) return;
+    try {
+      const params = new URLSearchParams();
+      if (reportBranch && reportBranch !== "ALL") params.set("branch", reportBranch);
+      if (reportStatus && reportStatus !== "ALL") params.set("status", reportStatus);
+      if (reportType && reportType !== "ALL") params.set("type", reportType);
+      const qs = params.toString() ? `?${params.toString()}` : "";
+      const res = await fetch(apiUrl(`/api/admin/records${qs}`), {
+        headers: getAuthHeaders(token),
+      });
+      if (res.ok) {
+        setRecordsReport(await res.json());
+      }
+    } catch (err) {
+      console.error("Failed loading records report", err);
+    }
+  }, [token, reportBranch, reportStatus, reportType]);
+
+  useEffect(() => {
+    if (!token || !adminUser) return;
+    fetchRecords();
+  }, [token, adminUser, fetchRecords]);
+
+  const handleExportRecords = async (format) => {
+    if (!token) return;
+    try {
+      setExportingFormat(format);
+      const params = new URLSearchParams({ format });
+      if (reportBranch && reportBranch !== "ALL") params.set("branch", reportBranch);
+      if (reportStatus && reportStatus !== "ALL") params.set("status", reportStatus);
+      if (reportType && reportType !== "ALL") params.set("type", reportType);
+
+      const res = await fetch(apiUrl(`/api/admin/records/export?${params.toString()}`), {
+        headers: getAuthHeaders(token),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || `Failed to export ${format.toUpperCase()}`);
+      }
+
+      const blob = await res.blob();
+      const today = new Date().toISOString().slice(0, 10);
+      const filename = `collegedocs-records-${today}.${format}`;
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success(`Downloaded ${filename}`);
+    } catch (err) {
+      console.error("Export error:", err);
+      toast.error(err.message || "Export failed");
+    } finally {
+      setExportingFormat(null);
+    }
+  };
+
   useEffect(() => {
     if (!token || !adminUser) return;
     fetchAll();
-    const interval = setInterval(() => fetchAll(false), 5000);
+    const interval = setInterval(() => {
+      fetchAll(false);
+      fetchRecords();
+    }, 5000);
     return () => clearInterval(interval);
-  }, [token, adminUser, fetchAll]);
+  }, [token, adminUser, fetchAll, fetchRecords]);
 
   const handleVerify = async (facultyId, targetStatus) => {
     if (!token) return;
@@ -438,12 +518,13 @@ export default function AdminDashboardPage() {
         {/* Navigation Tabs + Toolbar */}
         <div className="space-y-4 animate-fade-up stagger-3">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-            <div className="grid grid-cols-2 sm:grid-cols-4 rounded-xl bg-gray-100 p-1 gap-1 border border-gray-200/70 w-full lg:w-auto">
+            <div className="grid grid-cols-2 sm:grid-cols-5 rounded-xl bg-gray-100 p-1 gap-1 border border-gray-200/70 w-full lg:w-auto">
               {[
                 { id: "pending", label: "Pending Queue", count: pendingFaculty.length },
                 { id: "verified", label: "Verified Faculty", count: verifiedFaculty.length },
                 { id: "rejected", label: "Rejected", count: rejectedFaculty.length },
                 { id: "students", label: "Students", count: studentsList.length },
+                { id: "records", label: "Records", count: overview.totalRequests },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -471,48 +552,50 @@ export default function AdminDashboardPage() {
               ))}
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
-              <div className="relative flex-1 sm:w-64">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={
-                    activeTab === "students"
-                      ? "Search student, ID, branch..."
-                      : "Search name, email, Employee ID..."
-                  }
-                  className="w-full h-9 pl-9 pr-3 rounded-xl border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 transition"
-                />
-              </div>
-              {activeTab !== "students" && (
-                <div className="flex gap-1.5">
-                  {[
-                    { id: "ALL", label: "All" },
-                    { id: "CLASS_INCHARGE", label: "Class Incharge" },
-                    { id: "HOD", label: "HOD" },
-                  ].map((pill) => (
-                    <button
-                      key={pill.id}
-                      type="button"
-                      onClick={() => setRoleFilter(pill.id)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                        roleFilter === pill.id
-                          ? "bg-blue-600 text-white shadow-xs"
-                          : "bg-white border border-gray-200 text-gray-600 hover:bg-gray-50"
-                      }`}
-                    >
-                      {pill.label}
-                    </button>
-                  ))}
+            {activeTab !== "records" && (
+              <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+                <div className="relative flex-1 sm:w-64">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={
+                      activeTab === "students"
+                        ? "Search student, ID, branch..."
+                        : "Search name, email, Employee ID..."
+                    }
+                    className="w-full h-9 pl-9 pr-3 rounded-xl border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 transition"
+                  />
                 </div>
-              )}
-            </div>
+                {activeTab !== "students" && (
+                  <div className="flex gap-1.5">
+                    {[
+                      { id: "ALL", label: "All" },
+                      { id: "CLASS_INCHARGE", label: "Class Incharge" },
+                      { id: "HOD", label: "HOD" },
+                    ].map((pill) => (
+                      <button
+                        key={pill.id}
+                        type="button"
+                        onClick={() => setRoleFilter(pill.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                          roleFilter === pill.id
+                            ? "bg-blue-600 text-white shadow-xs"
+                            : "bg-white border border-gray-200 text-gray-600 hover:bg-gray-50"
+                        }`}
+                      >
+                        {pill.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* FACULTY VERIFICATION TABS */}
-          {activeTab !== "students" && (
+          {activeTab !== "students" && activeTab !== "records" && (
             <div key={`tab-${activeTab}`} className="space-y-4 animate-tab-enter">
               {activeFacultyList.length === 0 ? (
                 <Card className="border-dashed border-2 border-gray-200 bg-white rounded-2xl">
@@ -696,6 +779,279 @@ export default function AdminDashboardPage() {
                   })}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* RECORDS & REPORTS TAB */}
+          {activeTab === "records" && (
+            <div key="tab-records" className="space-y-6 animate-tab-enter">
+              {/* Filter & Multi-Format Export Toolbar */}
+              <Card className="rounded-2xl border border-gray-200 bg-white">
+                <CardContent className="p-5 space-y-4">
+                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                    <div>
+                      <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                        <BarChart3 className="h-5 w-5 text-blue-600" />
+                        Overall Certificate Records & Export
+                      </h3>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        Branch-wise totals, certificate types, approval status, dates, times, and reference IDs.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={Boolean(exportingFormat)}
+                        onClick={() => handleExportRecords("pdf")}
+                        className="bg-red-600 hover:bg-red-700 text-white rounded-xl h-9 px-4 text-xs font-semibold"
+                      >
+                        {exportingFormat === "pdf" ? (
+                          <span className="mr-1.5 inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                        ) : (
+                          <Download className="mr-1.5 h-3.5 w-3.5" />
+                        )}
+                        Export PDF
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={Boolean(exportingFormat)}
+                        onClick={() => handleExportRecords("xlsx")}
+                        className="bg-green-600 hover:bg-green-700 text-white rounded-xl h-9 px-4 text-xs font-semibold"
+                      >
+                        {exportingFormat === "xlsx" ? (
+                          <span className="mr-1.5 inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                        ) : (
+                          <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
+                        )}
+                        Export Excel (.xlsx)
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={Boolean(exportingFormat)}
+                        onClick={() => handleExportRecords("csv")}
+                        className="border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-xl h-9 px-4 text-xs font-semibold"
+                      >
+                        {exportingFormat === "csv" ? (
+                          <span className="mr-1.5 inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+                        ) : (
+                          <FileText className="mr-1.5 h-3.5 w-3.5" />
+                        )}
+                        Export CSV
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-gray-100">
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-1">
+                        Filter by Branch
+                      </label>
+                      <select
+                        value={reportBranch}
+                        onChange={(e) => setReportBranch(e.target.value)}
+                        className="w-full h-9 rounded-lg border border-gray-200 px-3 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                      >
+                        <option value="ALL">All Branches</option>
+                        {(recordsReport.availableBranches || []).map((b) => (
+                          <option key={b} value={b}>{b}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-1">
+                        Certificate Type
+                      </label>
+                      <select
+                        value={reportType}
+                        onChange={(e) => setReportType(e.target.value)}
+                        className="w-full h-9 rounded-lg border border-gray-200 px-3 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                      >
+                        <option value="ALL">All Certificates</option>
+                        {(recordsReport.availableTypes || []).map((t) => (
+                          <option key={t} value={t}>{t}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-1">
+                        Application Status
+                      </label>
+                      <select
+                        value={reportStatus}
+                        onChange={(e) => setReportStatus(e.target.value)}
+                        className="w-full h-9 rounded-lg border border-gray-200 px-3 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                      >
+                        <option value="ALL">All Statuses</option>
+                        <option value="HOD_APPROVED">Approved</option>
+                        <option value="REJECTED">Rejected</option>
+                        <option value="CLASS_INCHARGE_APPROVED">With HOD</option>
+                        <option value="PENDING">Pending (CI)</option>
+                      </select>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Filtered Summary + Certificate Type Breakdown */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                {[
+                  { label: "Total Applied", val: recordsReport.summary?.totalApplications || 0, color: "text-blue-600" },
+                  { label: "Approved", val: recordsReport.summary?.approvedCount || 0, color: "text-green-600" },
+                  { label: "Rejected", val: recordsReport.summary?.rejectedCount || 0, color: "text-red-600" },
+                  { label: "With HOD", val: recordsReport.summary?.withHodCount || 0, color: "text-indigo-600" },
+                  { label: "Pending (CI)", val: recordsReport.summary?.pendingCount || 0, color: "text-yellow-600" },
+                ].map((s) => (
+                  <Card key={s.label} className="rounded-xl border border-gray-200 bg-white text-center p-4">
+                    <div className={`text-2xl font-bold ${s.color}`}>{s.val}</div>
+                    <div className="text-[11px] text-gray-500 mt-0.5">{s.label}</div>
+                  </Card>
+                ))}
+              </div>
+
+              {/* Branch-wise Summary Table */}
+              <Card className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+                <CardHeader className="border-b border-gray-100 pb-4">
+                  <CardTitle className="text-base font-bold text-gray-900">
+                    Branch-wise Certificate Summary
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Total applications, approvals, rejections, and certificate types grouped by branch
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {(recordsReport.branchBreakdown || []).length === 0 ? (
+                    <div className="py-10 text-center text-sm text-gray-500">
+                      No branch records match the selected filters.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-sm">
+                        <thead className="bg-gray-50 border-b border-gray-100 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                          <tr>
+                            <th className="px-5 py-3">Branch / Department</th>
+                            <th className="px-4 py-3 text-center">Total</th>
+                            <th className="px-4 py-3 text-center">Approved</th>
+                            <th className="px-4 py-3 text-center">Rejected</th>
+                            <th className="px-4 py-3 text-center">With HOD</th>
+                            <th className="px-4 py-3 text-center">Pending</th>
+                            <th className="px-5 py-3">By Certificate Type</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 text-xs">
+                          {recordsReport.branchBreakdown.map((b) => (
+                            <tr key={b.branch} className="hover:bg-blue-50/30 transition-colors">
+                              <td className="px-5 py-3 font-semibold text-gray-900">{b.branch}</td>
+                              <td className="px-4 py-3 text-center font-bold text-gray-800">{b.total}</td>
+                              <td className="px-4 py-3 text-center font-bold text-green-600">{b.approved}</td>
+                              <td className="px-4 py-3 text-center font-bold text-red-600">{b.rejected}</td>
+                              <td className="px-4 py-3 text-center font-semibold text-blue-600">{b.withHod}</td>
+                              <td className="px-4 py-3 text-center font-semibold text-yellow-600">{b.pending}</td>
+                              <td className="px-5 py-3">
+                                <div className="flex flex-wrap gap-1.5">
+                                  {Object.entries(b.byType || {}).map(([type, count]) => (
+                                    <span
+                                      key={type}
+                                      className="rounded-md bg-blue-50 border border-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-700"
+                                    >
+                                      {type}: {count}
+                                    </span>
+                                  ))}
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Detailed Application Log */}
+              <Card className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+                <CardHeader className="border-b border-gray-100 pb-4">
+                  <CardTitle className="text-base font-bold text-gray-900">
+                    Detailed Application Log ({(recordsReport.records || []).length})
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Last updated: {recordsReport.generatedAt || "-"}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {(recordsReport.records || []).length === 0 ? (
+                    <div className="py-10 text-center text-sm text-gray-500">
+                      No application records match the selected filters.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-sm">
+                        <thead className="bg-gray-50 border-b border-gray-100 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                          <tr>
+                            <th className="px-4 py-3">Ref ID</th>
+                            <th className="px-4 py-3">Date & Time</th>
+                            <th className="px-4 py-3">Student</th>
+                            <th className="px-4 py-3">Branch & Sec</th>
+                            <th className="px-4 py-3">Certificate</th>
+                            <th className="px-4 py-3">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 text-xs">
+                          {recordsReport.records.map((r) => (
+                            <tr key={r.id} className="hover:bg-blue-50/30 transition-colors">
+                              <td className="px-4 py-3 font-mono font-semibold text-gray-800 whitespace-nowrap">
+                                {r.refId}
+                              </td>
+                              <td className="px-4 py-3 whitespace-nowrap">
+                                <div className="font-medium text-gray-800">{r.createdDate}</div>
+                                <div className="text-[11px] text-gray-500">{r.createdTime}</div>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="font-semibold text-gray-900">{r.studentName}</div>
+                                <div className="text-[11px] text-gray-500">{r.studentEmail}</div>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="font-medium text-gray-800">{r.branch}</div>
+                                <div className="text-[11px] text-gray-500">
+                                  Section {r.section} • {r.semester}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 font-medium text-gray-800">
+                                {r.documentType}
+                              </td>
+                              <td className="px-4 py-3">
+                                <Badge
+                                  variant="outline"
+                                  className={
+                                    r.status === "HOD_APPROVED"
+                                      ? "border-green-200 bg-green-50 text-green-700"
+                                      : r.status === "REJECTED"
+                                      ? "border-red-200 bg-red-50 text-red-700"
+                                      : r.status === "CLASS_INCHARGE_APPROVED"
+                                      ? "border-blue-200 bg-blue-50 text-blue-700"
+                                      : "border-yellow-200 bg-yellow-50 text-yellow-700"
+                                  }
+                                >
+                                  {r.status === "HOD_APPROVED"
+                                    ? "Approved"
+                                    : r.status === "REJECTED"
+                                    ? "Rejected"
+                                    : r.status === "CLASS_INCHARGE_APPROVED"
+                                    ? "With HOD"
+                                    : "Pending"}
+                                </Badge>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
             </div>
           )}
 

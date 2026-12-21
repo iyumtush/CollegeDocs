@@ -79,7 +79,42 @@ export default function StudentDashboardPage() {
   const [creating, setCreating] = useState(false);
   const [isCustomSession, setIsCustomSession] = useState(false);
   const [customSessionVal, setCustomSessionVal] = useState("");
+  const [downloadingId, setDownloadingId] = useState(null);
   const previousStatusesRef = useRef({});
+
+  const handleDownloadCertificate = async (request) => {
+    if (!token) return;
+    const rawName = request.certificateId || `CollegeDocs-${String(request.id).slice(0, 8)}`;
+    const safeName = rawName.replace(/[^A-Za-z0-9._-]/g, "_");
+    const filename = safeName.toLowerCase().endsWith(".pdf") ? safeName : `${safeName}.pdf`;
+
+    try {
+      setDownloadingId(request.id);
+      const res = await fetch(apiUrl(`/api/requests/${request.id}/download`), {
+        headers: getAuthHeaders(token),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || "Failed to download certificate");
+      }
+      const blob = await res.blob();
+      const pdfBlob = new Blob([blob], { type: "application/pdf" });
+      const blobUrl = window.URL.createObjectURL(pdfBlob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(blobUrl);
+      toast.success(`Downloaded ${filename}`);
+    } catch (err) {
+      console.error("Certificate download error:", err);
+      toast.error(err.message || "Could not download certificate PDF");
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   const handleLogout = useCallback(() => {
     sessionStorage.clear();
@@ -841,15 +876,20 @@ export default function StudentDashboardPage() {
                                 </div>
                               )}
                               {request.certificateUrl && (
-                                <a
-                                  href={request.certificateUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  disabled={downloadingId === request.id}
+                                  onClick={() => handleDownloadCertificate(request)}
                                   className="inline-flex items-center justify-center bg-green-600 hover:bg-green-700 text-white rounded-xl shadow-sm hover:shadow-md h-10 px-5 text-xs font-semibold transition-all active:scale-[0.98]"
                                 >
-                                  <Download className="mr-2 h-4 w-4" />
-                                  Download Certificate
-                                </a>
+                                  {downloadingId === request.id ? (
+                                    <span className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                                  ) : (
+                                    <Download className="mr-2 h-4 w-4" />
+                                  )}
+                                  {downloadingId === request.id ? "Downloading..." : "Download Certificate (.pdf)"}
+                                </Button>
                               )}
                             </div>
                           )}
@@ -991,14 +1031,20 @@ export default function StudentDashboardPage() {
                               </div>
                             </div>
                             {request.certificateUrl ? (
-                              <a
-                                href={request.certificateUrl}
-                                target="_blank"
-                                rel="noreferrer"
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={downloadingId === request.id}
+                                onClick={() => handleDownloadCertificate(request)}
                                 className="inline-flex items-center justify-center bg-green-600 hover:bg-green-700 text-white rounded-xl shadow-sm h-9 px-4 text-xs font-semibold transition-all active:scale-[0.98]"
                               >
-                                <Download className="mr-2 h-4 w-4" /> Download
-                              </a>
+                                {downloadingId === request.id ? (
+                                  <span className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                                ) : (
+                                  <Download className="mr-2 h-4 w-4" />
+                                )}
+                                {downloadingId === request.id ? "Downloading..." : "Download PDF"}
+                              </Button>
                             ) : (
                               <Button size="sm" disabled className="rounded-xl">
                                 <Download className="mr-2 h-4 w-4" /> Download

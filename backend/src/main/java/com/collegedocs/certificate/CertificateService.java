@@ -42,8 +42,11 @@ public class CertificateService {
     }
 
     public String buildVerificationUrl(String certificateId) {
+        String filename = certificateId.toLowerCase().endsWith(".pdf")
+                ? certificateId
+                : certificateId + ".pdf";
         return "https://res.cloudinary.com/" + cloudinaryService.getCloudName()
-                + "/raw/upload/certificates/" + certificateId + ".pdf";
+                + "/raw/upload/certificates/" + filename;
     }
 
     public byte[] renderPdfBytes(CertificateData data, String qrTargetUrl) {
