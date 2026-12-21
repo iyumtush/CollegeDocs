@@ -70,10 +70,11 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         String originsProp = props.cors() != null && props.cors().allowedOrigins() != null
                 ? props.cors().allowedOrigins()
-                : "http://localhost:5173,http://localhost:3000";
+                : "https://college-docs2.vercel.app,http://localhost:5173,http://localhost:3000";
 
         List<String> origins = Arrays.stream(originsProp.split(","))
                 .map(String::trim)
+                .map(s -> s.replaceAll("/+$", ""))
                 .filter(s -> !s.isEmpty())
                 .toList();
 
