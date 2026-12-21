@@ -8,4 +8,4 @@ Replicates the exact CollegeDocs UI, colors, custom SVG/CSS animations, and work
 - `npm run build` (production build in `dist/`)
 
 ## Configuration
-Copy `.env.example` to `.env` and set `VITE_API_BASE` to the Spring Boot backend URL (default: `http://localhost:4000`).
+Copy `.env.example` to `.env` and set `VITE_API_BASE` to the Spring Boot backend URL (default: `https://collegedocs.onrender.com`).
