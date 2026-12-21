@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowLeft, Upload, Mail, User, MessageSquare } from "lucide-react";
 import { apiUrl } from "../api/client";
+import ThemeToggle from "../components/ThemeToggle";
 
 export default function SupportPage() {
   const navigate = useNavigate();
@@ -52,14 +53,17 @@ export default function SupportPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-6">
       <div className="max-w-3xl mx-auto">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="flex items-center gap-2 text-blue-600 hover:text-blue-800 mb-6 cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back
-        </button>
+        <div className="flex items-center justify-between mb-6">
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="flex items-center gap-2 text-blue-600 hover:text-blue-800 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back
+          </button>
+          <ThemeToggle />
+        </div>
 
         <div className="bg-white rounded-2xl shadow-xl p-8 border border-gray-200 animate-fade-up">
           <h1 className="text-3xl font-bold text-center text-gray-900 mb-2">

@@ -39,6 +39,7 @@ import {
   Textarea,
 } from "../components/ui";
 import { apiUrl, getAuthHeaders } from "../api/client";
+import ThemeToggle from "../components/ThemeToggle";
 
 const emptyFormData = {
   documentType: "",
@@ -360,6 +361,7 @@ export default function StudentDashboardPage() {
             </div>
 
             <div className="flex items-center gap-3 sm:gap-4">
+              <ThemeToggle />
               <div className="hidden md:flex items-center gap-2 rounded-full border border-green-200 bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
                 <span className="h-2 w-2 rounded-full bg-green-500 animate-live-dot" />
                 Auto-sync active

@@ -30,6 +30,7 @@ import {
   CardDescription,
 } from "../components/ui";
 import { apiUrl, getAuthHeaders } from "../api/client";
+import ThemeToggle from "../components/ThemeToggle";
 
 function formatDate(val) {
   if (!val) return "-";
@@ -270,6 +271,7 @@ export default function FacultyDashboardPage() {
             </div>
 
             <div className="flex items-center gap-3 sm:gap-4">
+              <ThemeToggle />
               <Badge
                 variant="outline"
                 className="hidden lg:inline-flex border-blue-200 bg-blue-50 text-blue-700 px-3 py-1"

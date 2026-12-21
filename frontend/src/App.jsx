@@ -6,8 +6,10 @@ import StudentDashboardPage from "./pages/StudentDashboardPage";
 import FacultyDashboardPage from "./pages/FacultyDashboardPage";
 import AdminDashboardPage from "./pages/AdminDashboardPage";
 import SupportPage from "./pages/SupportPage";
+import { useTheme } from "./components/ThemeProvider";
 
 export default function App() {
+  const { theme } = useTheme();
   useEffect(() => {
     const handleOnline = () => {
       toast.dismiss();
@@ -43,6 +45,7 @@ export default function App() {
       </Routes>
 
       <Toaster
+        theme={theme}
         position="top-center"
         richColors
         closeButton

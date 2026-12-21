@@ -26,6 +26,7 @@ import {
   Label,
 } from "../components/ui";
 import { apiUrl } from "../api/client";
+import ThemeToggle from "../components/ThemeToggle";
 
 export default function HomePage() {
   const navigate = useNavigate();
@@ -639,7 +640,8 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="flex items-center space-x-4">
+            <div className="flex items-center space-x-3">
+              <ThemeToggle />
               <Badge
                 variant="outline"
                 className={
