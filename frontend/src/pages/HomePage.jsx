@@ -10,6 +10,9 @@ import {
   Mail,
   Linkedin,
   Github,
+  KeyRound,
+  ShieldCheck,
+  ArrowLeft,
 } from "lucide-react";
 import {
   Badge,
@@ -26,36 +29,94 @@ import { apiUrl } from "../api/client";
 
 export default function HomePage() {
   const navigate = useNavigate();
-  const [loginType, setLoginType] = useState("student");
+  const [loginType, setLoginType] = useState("student"); // student | faculty | admin | register
+  const [authMethod, setAuthMethod] = useState("password"); // password | otp (default: password)
+
+  // Login OTP state (isolated per tab & separate from reset OTP!)
   const [otpStep, setOtpStep] = useState(false);
-  const [otp, setOtp] = useState("");
+  const [otpOwnerTab, setOtpOwnerTab] = useState(null); // "student" | "faculty"
+  const [loginOtp, setLoginOtp] = useState(["", "", "", "", "", ""]);
   const [otpEmail, setOtpEmail] = useState("");
   const [otpLoading, setOtpLoading] = useState(false);
+  const [verifyLoading, setVerifyLoading] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
   const [canResend, setCanResend] = useState(true);
+
+  // Forgot / Reset Password state (completely separate from login OTP!)
+  const [forgotStep, setForgotStep] = useState(false);
+  const [resetStep, setResetStep] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetOtp, setResetOtp] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
+
+  // Controlled login inputs (cleanly cleared when switching tabs)
+  const [studentEmail, setStudentEmail] = useState("");
+  const [studentPassword, setStudentPassword] = useState("");
+  const [facultyEmail, setFacultyEmail] = useState("");
+  const [facultyPassword, setFacultyPassword] = useState("");
+  const [facultyRole, setFacultyRole] = useState("class-incharge");
+  const [adminEmail, setAdminEmail] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+
+  // Register state
   const [registerRole, setRegisterRole] = useState("STUDENT");
+  const [branch, setBranch] = useState("");
+  const [course, setCourse] = useState("");
+  const [section, setSection] = useState("");
+
+  // Password visibility
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showFacultyPassword, setShowFacultyPassword] = useState(false);
   const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [showRegisterPassword, setShowRegisterPassword] = useState(false);
-  const [branch, setBranch] = useState("");
-  const [course, setCourse] = useState("");
-  const [section, setSection] = useState("");
+
+  // Feedback & validation state
   const [roleError, setRoleError] = useState("");
   const [passwordShake, setPasswordShake] = useState(false);
   const [roleShake, setRoleShake] = useState(false);
   const [passwordError, setPasswordError] = useState("");
-  const [forgotStep, setForgotStep] = useState(false);
-  const [resetStep, setResetStep] = useState(false);
-  const [resetEmail, setResetEmail] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [forgotLoading, setForgotLoading] = useState(false);
-  const [facultyRole, setFacultyRole] = useState("class-incharge");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [stats, setStats] = useState({ students: 0, faculty: 0, documents: 0 });
   const [statsLoading, setStatsLoading] = useState(true);
+
+  const resetLoginOtpState = () => {
+    setOtpStep(false);
+    setOtpOwnerTab(null);
+    setLoginOtp(["", "", "", "", "", ""]);
+    setOtpEmail("");
+    setResendTimer(0);
+    setCanResend(true);
+  };
+
+  const resetForgotState = () => {
+    setForgotStep(false);
+    setResetStep(false);
+    setResetEmail("");
+    setResetOtp("");
+    setNewPassword("");
+  };
+
+  const handleTabChange = (nextTab) => {
+    setLoginType(nextTab);
+    setAuthMethod("password");
+    setError(null);
+    setPasswordError("");
+    setRoleError("");
+    resetLoginOtpState();
+    resetForgotState();
+  };
+
+  const handleAuthMethodChange = (method) => {
+    setAuthMethod(method);
+    setError(null);
+    setPasswordError("");
+    setRoleError("");
+    resetLoginOtpState();
+  };
 
   useEffect(() => {
     const updateStatus = () => setIsOnline(navigator.onLine);
@@ -89,12 +150,11 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    let interval;
-    if (resendTimer > 0) {
-      interval = setInterval(() => setResendTimer((prev) => prev - 1), 1000);
-    } else {
+    if (resendTimer <= 0) {
       setCanResend(true);
+      return;
     }
+    const interval = setInterval(() => setResendTimer((prev) => prev - 1), 1000);
     return () => clearInterval(interval);
   }, [resendTimer]);
 
@@ -108,19 +168,24 @@ export default function HomePage() {
     }
   };
 
-  const handleLogin = async (e) => {
+  const handlePasswordLogin = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setPasswordError("");
+    setRoleError("");
 
-    const formData = new FormData(e.currentTarget);
-    const identifier = formData.get("identifier");
-    const password = formData.get("password");
-
+    let email = studentEmail;
+    let password = studentPassword;
     let role = "STUDENT";
+
     if (loginType === "faculty") {
+      email = facultyEmail;
+      password = facultyPassword;
       role = facultyRole === "class-incharge" ? "CLASS_INCHARGE" : "HOD";
     } else if (loginType === "admin") {
+      email = adminEmail;
+      password = adminPassword;
       role = "ADMIN";
     }
 
@@ -128,67 +193,83 @@ export default function HomePage() {
       const response = await fetch(apiUrl("/api/auth/login"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: identifier, password, role }),
+        body: JSON.stringify({ email, password, role }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
+        if (loginType === "faculty" && data.message === "Invalid role selected") {
+          setRoleError("Wrong role selected");
+          setRoleShake(true);
+          setTimeout(() => setRoleShake(false), 500);
+        }
         setError(data.message || "Login failed");
         return;
       }
 
       sessionStorage.setItem("token", data.token);
       sessionStorage.setItem("user", JSON.stringify(data.user));
+      toast.success(`Welcome back, ${data.user.name}`);
       redirectByRole(data.user.role);
     } catch (err) {
       console.error(err);
-      setError("Network error");
+      setError("Network error. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSendOtp = async (email) => {
+  const handleSendOtp = async (tab) => {
+    const email = (tab === "faculty" ? facultyEmail : studentEmail).trim();
+    const password = tab === "faculty" ? facultyPassword : studentPassword;
+    const role =
+      tab === "faculty"
+        ? facultyRole === "class-incharge"
+          ? "CLASS_INCHARGE"
+          : "HOD"
+        : "STUDENT";
+
+    if (!email) {
+      toast.error("Please enter your email first");
+      return;
+    }
+    if (!password) {
+      toast.error("Please enter your password first");
+      return;
+    }
+
     try {
       setOtpLoading(true);
-      let passwordValue = "";
-      if (loginType === "student") {
-        passwordValue = document.getElementById("student-password")?.value || "";
-      } else if (loginType === "faculty") {
-        passwordValue = document.getElementById("faculty-password")?.value || "";
-      }
-
-      let role = "STUDENT";
-      if (loginType === "faculty") {
-        role = facultyRole === "class-incharge" ? "CLASS_INCHARGE" : "HOD";
-      }
+      setError(null);
+      setPasswordError("");
+      setRoleError("");
 
       const res = await fetch(apiUrl("/api/auth/send-otp"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password: passwordValue, role }),
+        body: JSON.stringify({ email, password, role }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (loginType === "faculty" && data.message === "Invalid role selected") {
+        if (tab === "faculty" && data.message === "Invalid role selected") {
           setRoleError("Wrong role selected");
           setRoleShake(true);
           setTimeout(() => setRoleShake(false), 500);
-          setTimeout(() => setRoleError(""), 2000);
         } else if (data.message === "Invalid password") {
           setPasswordError("Incorrect password");
           setPasswordShake(true);
           setTimeout(() => setPasswordShake(false), 500);
-          setTimeout(() => setPasswordError(""), 2000);
         } else {
           toast.error(data.message || "Failed to send OTP");
+          setError(data.message || "Failed to send OTP");
         }
         return;
       }
 
       setOtpEmail(email);
-      setOtp("");
+      setOtpOwnerTab(tab);
+      setLoginOtp(["", "", "", "", "", ""]);
       setOtpStep(true);
       setCanResend(false);
       setResendTimer(30);
@@ -202,14 +283,21 @@ export default function HomePage() {
   };
 
   const handleVerifyOtp = async () => {
+    const code = loginOtp.join("");
+    if (code.length !== 6) {
+      toast.error("Please enter the complete 6-digit OTP");
+      return;
+    }
+
     try {
+      setVerifyLoading(true);
       const res = await fetch(apiUrl("/api/auth/verify-otp"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: otpEmail, otp }),
+        body: JSON.stringify({ email: otpEmail, otp: code }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast.error(data.message || "Invalid OTP");
         return;
@@ -217,29 +305,39 @@ export default function HomePage() {
 
       sessionStorage.setItem("token", data.token);
       sessionStorage.setItem("user", JSON.stringify(data.user));
+      resetLoginOtpState();
       toast.success(`Welcome back, ${data.user.name}`);
       redirectByRole(data.user.role);
     } catch (err) {
       console.error(err);
       toast.error("OTP verification failed");
+    } finally {
+      setVerifyLoading(false);
     }
   };
 
-  const handleForgotPassword = async (email) => {
+  const handleForgotPassword = async (e) => {
+    e.preventDefault();
+    if (!resetEmail.trim()) {
+      toast.error("Please enter your registered email");
+      return;
+    }
     try {
       setForgotLoading(true);
       const res = await fetch(apiUrl("/api/auth/forgot-password"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email: resetEmail.trim() }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast.error(data.message || "Failed to send reset OTP");
         return;
       }
-      toast.success("Reset OTP sent to your email");
+      setResetOtp("");
+      setNewPassword("");
       setResetStep(true);
+      toast.success("Reset OTP sent to your email");
     } catch {
       toast.error("Failed to connect to server");
     } finally {
@@ -247,25 +345,39 @@ export default function HomePage() {
     }
   };
 
-  const handleResetPassword = async () => {
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    if (resetOtp.trim().length !== 6) {
+      toast.error("Please enter the 6-digit reset OTP");
+      return;
+    }
+    if (newPassword.length < 6) {
+      toast.error("New password must be at least 6 characters");
+      return;
+    }
     try {
+      setResetLoading(true);
       const res = await fetch(apiUrl("/api/auth/reset-password"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: resetEmail, otp, newPassword }),
+        body: JSON.stringify({
+          email: resetEmail.trim(),
+          otp: resetOtp.trim(),
+          newPassword,
+        }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast.error(data.message || "Failed to reset password");
         return;
       }
-      toast.success("Password updated successfully");
-      setForgotStep(false);
-      setResetStep(false);
-      setOtp("");
-      setNewPassword("");
+      toast.success("Password updated! You can now log in.");
+      resetForgotState();
+      setAuthMethod("password");
     } catch {
       toast.error("Failed to reset password");
+    } finally {
+      setResetLoading(false);
     }
   };
 
@@ -304,7 +416,7 @@ export default function HomePage() {
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast.error(data.message || "Registration failed");
         return;
@@ -323,27 +435,88 @@ export default function HomePage() {
     }
   };
 
-  const renderOtpBoxes = () => (
+  const renderMethodToggle = () => (
+    <div className="space-y-1.5">
+      <Label className="text-xs text-gray-500">Choose Login Method</Label>
+      <div className="grid grid-cols-2 rounded-lg bg-gray-100 p-1 gap-1 border border-gray-200/70">
+        <button
+          type="button"
+          onClick={() => handleAuthMethodChange("password")}
+          className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+            authMethod === "password"
+              ? "bg-white text-blue-600 shadow-xs"
+              : "text-gray-600 hover:text-gray-900"
+          }`}
+        >
+          <KeyRound className="h-3.5 w-3.5" />
+          Password Login
+        </button>
+        <button
+          type="button"
+          onClick={() => handleAuthMethodChange("otp")}
+          className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+            authMethod === "otp"
+              ? "bg-white text-blue-600 shadow-xs"
+              : "text-gray-600 hover:text-gray-900"
+          }`}
+        >
+          <ShieldCheck className="h-3.5 w-3.5" />
+          OTP Login
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderOtpBoxes = (tabId) => (
     <div className="flex justify-between gap-2">
-      {Array.from({ length: 6 }).map((_, index) => (
+      {loginOtp.map((digit, index) => (
         <input
-          key={index}
+          key={`${tabId}-otp-${index}`}
+          id={`${tabId}-otp-${index}`}
+          inputMode="numeric"
           maxLength={1}
-          className="w-12 h-12 text-center text-lg border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-green-500 transition"
-          value={otp[index] || ""}
+          autoComplete="one-time-code"
+          className="w-11 h-12 sm:w-12 text-center text-lg font-semibold border border-gray-300 rounded-xl shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition"
+          value={digit}
           onChange={(e) => {
-            const value = e.target.value;
-            if (!/^[0-9]?$/.test(value)) return;
-            const chars = otp.padEnd(6, " ").split("");
-            chars[index] = value || " ";
-            setOtp(chars.join("").replace(/ /g, ""));
-            if (value && e.target.nextSibling) {
-              e.target.nextSibling.focus();
+            const raw = e.target.value.replace(/\D/g, "");
+            if (raw.length > 1) {
+              const pasted = raw.slice(0, 6).split("");
+              const next = ["", "", "", "", "", ""];
+              pasted.forEach((d, i) => {
+                next[i] = d;
+              });
+              setLoginOtp(next);
+              const focusIdx = Math.min(pasted.length - 1, 5);
+              document.getElementById(`${tabId}-otp-${focusIdx}`)?.focus();
+              return;
+            }
+            const next = [...loginOtp];
+            next[index] = raw;
+            setLoginOtp(next);
+            if (raw && index < 5) {
+              document.getElementById(`${tabId}-otp-${index + 1}`)?.focus();
             }
           }}
+          onPaste={(e) => {
+            e.preventDefault();
+            const pasted = e.clipboardData
+              .getData("text")
+              .replace(/\D/g, "")
+              .slice(0, 6);
+            if (!pasted) return;
+            const next = ["", "", "", "", "", ""];
+            pasted.split("").forEach((d, i) => {
+              next[i] = d;
+            });
+            setLoginOtp(next);
+            document
+              .getElementById(`${tabId}-otp-${Math.min(pasted.length - 1, 5)}`)
+              ?.focus();
+          }}
           onKeyDown={(e) => {
-            if (e.key === "Backspace" && !otp[index] && e.currentTarget.previousSibling) {
-              e.currentTarget.previousSibling.focus();
+            if (e.key === "Backspace" && !loginOtp[index] && index > 0) {
+              document.getElementById(`${tabId}-otp-${index - 1}`)?.focus();
             }
           }}
         />
@@ -351,55 +524,99 @@ export default function HomePage() {
     </div>
   );
 
-  const renderForgotSection = () => (
-    <>
-      {forgotStep && !resetStep && (
-        <div className="space-y-3 mt-4 p-4 rounded-xl bg-blue-50 border border-blue-100">
-          <Label>Reset Password</Label>
-          <Input
-            placeholder="Enter your email"
-            value={resetEmail}
-            onChange={(e) => setResetEmail(e.target.value)}
-          />
+  const renderForgotPanel = () => (
+    <div className="space-y-4 animate-tab-enter">
+      <button
+        type="button"
+        onClick={resetForgotState}
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 cursor-pointer"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        Back to Login
+      </button>
+
+      {!resetStep ? (
+        <form onSubmit={handleForgotPassword} className="space-y-4 rounded-xl bg-blue-50/70 border border-blue-100 p-4">
+          <div>
+            <h4 className="text-sm font-bold text-gray-900">Forgot Password</h4>
+            <p className="text-xs text-gray-600 mt-0.5">
+              Enter your registered email to receive a 6-digit password reset OTP.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="reset-email">Email Address</Label>
+            <Input
+              id="reset-email"
+              type="email"
+              placeholder="Enter your email"
+              value={resetEmail}
+              onChange={(e) => setResetEmail(e.target.value)}
+              className="h-11 bg-white"
+              required
+            />
+          </div>
           <Button
-            type="button"
+            type="submit"
             disabled={forgotLoading}
-            className="w-full bg-blue-600 hover:bg-blue-700"
-            onClick={() => handleForgotPassword(resetEmail)}
+            className="w-full h-11 bg-blue-600 hover:bg-blue-700 text-white"
           >
             {forgotLoading && (
               <span className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
             )}
-            {forgotLoading ? "Sending OTP..." : "Send Reset OTP"}
+            {forgotLoading ? "Sending Reset OTP..." : "Send Reset OTP"}
           </Button>
-        </div>
-      )}
-
-      {resetStep && (
-        <div className="space-y-3 mt-4 p-4 rounded-xl bg-green-50 border border-green-100">
-          <Label>Enter Reset OTP & New Password</Label>
-          <Input
-            placeholder="Enter 6-digit OTP"
-            value={otp}
-            onChange={(e) => setOtp(e.target.value)}
-          />
-          <Input
-            type="password"
-            placeholder="Enter new password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-          />
+        </form>
+      ) : (
+        <form onSubmit={handleResetPassword} className="space-y-4 rounded-xl bg-green-50/70 border border-green-100 p-4">
+          <div>
+            <h4 className="text-sm font-bold text-gray-900">Reset Your Password</h4>
+            <p className="text-xs text-gray-600 mt-0.5">
+              Enter the OTP sent to <span className="font-medium text-gray-800">{resetEmail}</span> and choose a new password.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="reset-otp-input">Reset OTP</Label>
+            <Input
+              id="reset-otp-input"
+              inputMode="numeric"
+              maxLength={6}
+              autoComplete="one-time-code"
+              placeholder="Enter 6-digit reset OTP"
+              value={resetOtp}
+              onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              className="h-11 bg-white tracking-widest font-semibold"
+              required
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="reset-new-password">New Password</Label>
+            <Input
+              id="reset-new-password"
+              type="password"
+              placeholder="Enter new password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="h-11 bg-white"
+              required
+            />
+          </div>
           <Button
-            type="button"
-            className="w-full bg-green-600 hover:bg-green-700"
-            onClick={handleResetPassword}
+            type="submit"
+            disabled={resetLoading}
+            className="w-full h-11 bg-green-600 hover:bg-green-700 text-white"
           >
-            Reset Password
+            {resetLoading && (
+              <span className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+            )}
+            {resetLoading ? "Updating..." : "Reset Password"}
           </Button>
-        </div>
+        </form>
       )}
-    </>
+    </div>
   );
+
+  const isStudentOtpActive = otpStep && otpOwnerTab === "student" && authMethod === "otp";
+  const isFacultyOtpActive = otpStep && otpOwnerTab === "faculty" && authMethod === "otp";
 
   return (
     <div className="min-h-screen">
@@ -459,7 +676,7 @@ export default function HomePage() {
               <Card className="group border-blue-100 hover:border-blue-300 bg-blue-50/50 hover:bg-blue-50/80 hover:-translate-y-1 hover:shadow-md transition-all duration-300 cursor-default">
                 <CardContent className="p-6">
                   <div className="flex items-center space-x-3 mb-3">
-                    <div className="w-10 h-10 bg-blue-100 group-hover:bg-blue-200 rounded-lg flex items-center justify-center transition-colors duration-300">
+                    <div className="w-10 h-10 shrink-0 bg-blue-100 group-hover:bg-blue-200 rounded-lg flex items-center justify-center transition-colors duration-300">
                       <svg
                         className="w-5 h-5 text-blue-600 doc-request-icon"
                         viewBox="0 0 24 24"
@@ -490,7 +707,7 @@ export default function HomePage() {
               <Card className="group border-green-100 hover:border-green-300 bg-green-50/50 hover:bg-green-50/80 hover:-translate-y-1 hover:shadow-md transition-all duration-300 cursor-default">
                 <CardContent className="p-6">
                   <div className="flex items-center space-x-3 mb-3">
-                    <div className="w-10 h-10 bg-green-100 group-hover:bg-green-200 rounded-lg flex items-center justify-center transition-colors duration-300">
+                    <div className="w-10 h-10 shrink-0 bg-green-100 group-hover:bg-green-200 rounded-lg flex items-center justify-center transition-colors duration-300">
                       <svg
                         className="w-5 h-5 text-green-600 approval-icon"
                         viewBox="0 0 24 24"
@@ -519,7 +736,7 @@ export default function HomePage() {
               <Card className="group border-purple-100 hover:border-purple-300 bg-purple-50/50 hover:bg-purple-50/80 hover:-translate-y-1 hover:shadow-md transition-all duration-300 cursor-default">
                 <CardContent className="p-6">
                   <div className="flex items-center space-x-3 mb-3">
-                    <div className="w-10 h-10 bg-purple-100 group-hover:bg-purple-200 rounded-lg flex items-center justify-center transition-colors duration-300">
+                    <div className="w-10 h-10 shrink-0 bg-purple-100 group-hover:bg-purple-200 rounded-lg flex items-center justify-center transition-colors duration-300">
                       <svg
                         className="w-5 h-5 text-purple-600 signature-icon"
                         viewBox="0 0 24 24"
@@ -550,7 +767,7 @@ export default function HomePage() {
               <Card className="group border-orange-100 hover:border-orange-300 bg-orange-50/50 hover:bg-orange-50/80 hover:-translate-y-1 hover:shadow-md transition-all duration-300 cursor-default">
                 <CardContent className="p-6">
                   <div className="flex items-center space-x-3 mb-3">
-                    <div className="w-10 h-10 bg-orange-100 group-hover:bg-orange-200 rounded-lg flex items-center justify-center transition-colors duration-300">
+                    <div className="w-10 h-10 shrink-0 bg-orange-100 group-hover:bg-orange-200 rounded-lg flex items-center justify-center transition-colors duration-300">
                       <svg
                         className="w-5 h-5 text-orange-600 tracking-icon"
                         viewBox="0 0 24 24"
@@ -638,7 +855,7 @@ export default function HomePage() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                {/* Tab selector */}
+                {/* Role Tab Selector */}
                 <div className="grid w-full grid-cols-4 rounded-lg bg-gray-100 p-1 gap-1">
                   {[
                     { id: "student", label: "Student" },
@@ -649,11 +866,7 @@ export default function HomePage() {
                     <button
                       key={tab.id}
                       type="button"
-                      onClick={() => {
-                        setLoginType(tab.id);
-                        setOtpStep(false);
-                        setError(null);
-                      }}
+                      onClick={() => handleTabChange(tab.id)}
                       className={`rounded-md py-1.5 text-sm font-medium transition-all cursor-pointer ${
                         loginType === tab.id
                           ? "bg-white text-gray-900 shadow-sm"
@@ -665,510 +878,603 @@ export default function HomePage() {
                   ))}
                 </div>
 
-                {/* Student Login */}
-                {loginType === "student" && (
-                  <form onSubmit={handleLogin} className="space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="student-id">Registration Number / Email</Label>
-                      <Input
-                        id="student-id"
-                        name="identifier"
-                        placeholder="Enter your registration number or email"
-                        className="h-11"
-                        required
-                      />
-                    </div>
-                    <div className={`space-y-2 ${passwordShake ? "animate-shake" : ""}`}>
-                      <Label htmlFor="student-password">Password</Label>
-                      <div className="relative">
-                        <Input
-                          id="student-password"
-                          name="password"
-                          type={showLoginPassword ? "text" : "password"}
-                          placeholder="Enter your password"
-                          className={`h-11 pr-10 ${passwordError ? "ring-2 ring-red-400" : ""}`}
-                          required
-                          onChange={() => setPasswordError("")}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowLoginPassword((prev) => !prev)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
-                        >
-                          {showLoginPassword ? (
-                            <DoorOpen className="text-green-500 rotate-12" size={20} />
+                {/* Dedicated Forgot / Reset Password Panel (never collides with login OTP!) */}
+                {forgotStep ? (
+                  renderForgotPanel()
+                ) : (
+                  <>
+                    {/* Student Login */}
+                    {loginType === "student" && (
+                      <div key="tab-student" className="space-y-4 animate-tab-enter">
+                        {renderMethodToggle()}
+
+                        <form onSubmit={handlePasswordLogin} className="space-y-4">
+                          <div className="space-y-2">
+                            <Label htmlFor="student-id">Registration Number / Email</Label>
+                            <Input
+                              id="student-id"
+                              name="identifier"
+                              value={studentEmail}
+                              onChange={(e) => setStudentEmail(e.target.value)}
+                              placeholder="Enter your registration number or email"
+                              className="h-11"
+                              required
+                              disabled={isStudentOtpActive}
+                            />
+                          </div>
+
+                          <div className={`space-y-2 ${passwordShake ? "animate-shake" : ""}`}>
+                            <Label htmlFor="student-password">Password</Label>
+                            <div className="relative">
+                              <Input
+                                id="student-password"
+                                name="password"
+                                type={showLoginPassword ? "text" : "password"}
+                                value={studentPassword}
+                                onChange={(e) => {
+                                  setStudentPassword(e.target.value);
+                                  setPasswordError("");
+                                }}
+                                placeholder="Enter your password"
+                                className={`h-11 pr-10 ${passwordError ? "ring-2 ring-red-400" : ""}`}
+                                required
+                                disabled={isStudentOtpActive}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowLoginPassword((prev) => !prev)}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
+                              >
+                                {showLoginPassword ? (
+                                  <DoorOpen className="text-green-500 rotate-12" size={20} />
+                                ) : (
+                                  <DoorClosed className="text-gray-500" size={20} />
+                                )}
+                              </button>
+                            </div>
+                            {passwordError && (
+                              <p className="text-sm text-red-600">{passwordError}</p>
+                            )}
+                          </div>
+
+                          {error && (
+                            <div className="text-sm text-red-600 bg-red-50 p-3 rounded-md border border-red-100">
+                              {error}
+                            </div>
+                          )}
+
+                          {authMethod === "password" ? (
+                            <Button
+                              type="submit"
+                              disabled={loading}
+                              className="w-full h-11 bg-blue-600 hover:bg-blue-700 text-white"
+                            >
+                              {loading && (
+                                <span className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                              )}
+                              {loading ? "Signing in..." : "Login as Student"}
+                            </Button>
+                          ) : !isStudentOtpActive ? (
+                            <Button
+                              type="button"
+                              className="w-full h-11 bg-blue-600 hover:bg-blue-700 text-white"
+                              disabled={otpLoading}
+                              onClick={() => handleSendOtp("student")}
+                            >
+                              {otpLoading && (
+                                <span className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                              )}
+                              {otpLoading ? "Sending OTP..." : "Send OTP"}
+                            </Button>
                           ) : (
-                            <DoorClosed className="text-gray-500" size={20} />
+                            <div className="space-y-3 pt-1 animate-tab-enter">
+                              <p className="text-xs text-gray-600 text-center">
+                                Enter the 6-digit OTP sent to{" "}
+                                <span className="font-semibold text-gray-800">{otpEmail}</span>
+                              </p>
+                              {renderOtpBoxes("student")}
+                              <Button
+                                type="button"
+                                disabled={verifyLoading}
+                                className="w-full h-11 bg-green-600 hover:bg-green-700 text-white"
+                                onClick={handleVerifyOtp}
+                              >
+                                {verifyLoading ? "Verifying..." : "Verify OTP & Login"}
+                              </Button>
+                              <div className="flex gap-2">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  disabled={!canResend || otpLoading}
+                                  className="flex-1 h-9 text-xs"
+                                  onClick={() => handleSendOtp("student")}
+                                >
+                                  {canResend ? "Resend OTP" : `Resend in ${resendTimer}s`}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  className="h-9 text-xs text-gray-600"
+                                  onClick={resetLoginOtpState}
+                                >
+                                  Change Email
+                                </Button>
+                              </div>
+                            </div>
                           )}
-                        </button>
-                      </div>
-                      {passwordError && (
-                        <p className="text-sm text-red-600">{passwordError}</p>
-                      )}
-                    </div>
-
-                    {error && (
-                      <div className="text-sm text-red-600 bg-red-50 p-3 rounded-md">
-                        {error}
+                        </form>
                       </div>
                     )}
 
-                    {!otpStep ? (
-                      <div className="space-y-2">
-                        <Button
-                          type="button"
-                          className="w-full h-11 bg-blue-600 hover:bg-blue-700"
-                          disabled={otpLoading}
-                          onClick={() => {
-                            const emailInput = document.getElementById("student-id");
-                            if (!emailInput?.value) {
-                              toast.error("Enter email first");
-                              return;
-                            }
-                            handleSendOtp(emailInput.value);
-                          }}
-                        >
-                          {otpLoading && (
-                            <span className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                          )}
-                          {otpLoading ? "Sending OTP..." : "Send OTP"}
-                        </Button>
-                        <Button
-                          type="submit"
-                          variant="outline"
-                          disabled={loading}
-                          className="w-full h-10"
-                        >
-                          {loading ? "Signing in..." : "Direct Password Login"}
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        {renderOtpBoxes()}
-                        <Button
-                          type="button"
-                          className="w-full h-11 bg-green-600 hover:bg-green-700"
-                          onClick={handleVerifyOtp}
-                        >
-                          Verify OTP
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={!canResend}
-                          className="w-full"
-                          onClick={() => handleSendOtp(otpEmail)}
-                        >
-                          {canResend ? "Resend OTP" : `Resend in ${resendTimer}s`}
-                        </Button>
-                      </div>
-                    )}
+                    {/* Faculty Login */}
+                    {loginType === "faculty" && (
+                      <div key="tab-faculty" className="space-y-4 animate-tab-enter">
+                        {renderMethodToggle()}
 
-                    {renderForgotSection()}
-                  </form>
-                )}
+                        <form onSubmit={handlePasswordLogin} className="space-y-4">
+                          <div className="space-y-2">
+                            <Label htmlFor="faculty-id">Faculty Email</Label>
+                            <Input
+                              id="faculty-id"
+                              name="identifier"
+                              value={facultyEmail}
+                              onChange={(e) => setFacultyEmail(e.target.value)}
+                              placeholder="Enter your email"
+                              className="h-11"
+                              required
+                              disabled={isFacultyOtpActive}
+                            />
+                          </div>
 
-                {/* Faculty Login */}
-                {loginType === "faculty" && (
-                  <form onSubmit={handleLogin} className="space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="faculty-id">Faculty Email</Label>
-                      <Input
-                        id="faculty-id"
-                        name="identifier"
-                        placeholder="Enter your email"
-                        className="h-11"
-                        required
-                      />
-                    </div>
-
-                    <div className={`space-y-2 ${roleShake ? "animate-shake" : ""}`}>
-                      <Label>Select Role</Label>
-                      <select
-                        value={facultyRole}
-                        onChange={(e) => {
-                          setFacultyRole(e.target.value);
-                          setRoleError("");
-                        }}
-                        className="w-full h-10 border border-gray-300 rounded-md px-3 text-sm text-gray-800 bg-white"
-                      >
-                        <option value="class-incharge">Class Incharge</option>
-                        <option value="hod">HOD</option>
-                      </select>
-                      {roleError && (
-                        <p className="text-sm text-red-600">{roleError}</p>
-                      )}
-                    </div>
-
-                    <div className={`space-y-2 ${passwordShake ? "animate-shake" : ""}`}>
-                      <Label htmlFor="faculty-password">Password</Label>
-                      <div className="relative">
-                        <Input
-                          id="faculty-password"
-                          name="password"
-                          type={showFacultyPassword ? "text" : "password"}
-                          placeholder="Enter Password"
-                          className="h-11 pr-10"
-                          required
-                          onChange={() => setPasswordError("")}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowFacultyPassword((prev) => !prev)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
-                        >
-                          {showFacultyPassword ? (
-                            <DoorOpen className="text-green-500 rotate-12" size={20} />
-                          ) : (
-                            <DoorClosed className="text-gray-500" size={20} />
-                          )}
-                        </button>
-                      </div>
-                      {passwordError && (
-                        <p className="text-sm text-red-600">{passwordError}</p>
-                      )}
-                    </div>
-
-                    {error && (
-                      <div className="text-sm text-red-600 bg-red-50 p-3 rounded-md">
-                        {error}
-                      </div>
-                    )}
-
-                    {!otpStep ? (
-                      <div className="space-y-2">
-                        <Button
-                          type="button"
-                          disabled={otpLoading}
-                          className="w-full h-11 bg-blue-600 hover:bg-blue-700"
-                          onClick={() => {
-                            const emailInput = document.getElementById("faculty-id");
-                            const passwordInput = document.getElementById("faculty-password");
-                            if (!emailInput?.value) {
-                              toast.error("Enter email");
-                              return;
-                            }
-                            if (!passwordInput?.value) {
-                              toast.error("Enter password");
-                              return;
-                            }
-                            handleSendOtp(emailInput.value);
-                          }}
-                        >
-                          {otpLoading && (
-                            <span className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                          )}
-                          {otpLoading ? "Sending OTP..." : "Send OTP"}
-                        </Button>
-                        <Button
-                          type="submit"
-                          variant="outline"
-                          disabled={loading}
-                          className="w-full h-10"
-                        >
-                          {loading ? "Signing in..." : "Direct Password Login"}
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        {renderOtpBoxes()}
-                        <Button
-                          type="button"
-                          className="w-full h-12 bg-green-600 hover:bg-green-700 text-lg font-semibold rounded-xl"
-                          onClick={handleVerifyOtp}
-                        >
-                          Verify OTP
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="w-full h-11 rounded-xl"
-                          onClick={() => handleSendOtp(otpEmail)}
-                        >
-                          Resend OTP
-                        </Button>
-                      </div>
-                    )}
-
-                    {renderForgotSection()}
-                  </form>
-                )}
-
-                {/* Admin Login */}
-                {loginType === "admin" && (
-                  <form onSubmit={handleLogin} className="space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="admin-id">Admin Email</Label>
-                      <Input
-                        id="admin-id"
-                        name="identifier"
-                        placeholder="Enter your email"
-                        className="h-11"
-                        required
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="admin-password">Password</Label>
-                      <div className="relative">
-                        <Input
-                          id="admin-password"
-                          name="password"
-                          type={showAdminPassword ? "text" : "password"}
-                          placeholder="Enter your password"
-                          className="h-11 pr-10"
-                          required
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowAdminPassword((prev) => !prev)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
-                        >
-                          {showAdminPassword ? (
-                            <DoorOpen className="text-green-500 rotate-12" size={20} />
-                          ) : (
-                            <DoorClosed className="text-gray-500" size={20} />
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                    {error && (
-                      <div className="text-sm text-red-600 bg-red-50 p-3 rounded-md">
-                        {error}
-                      </div>
-                    )}
-                    <Button
-                      type="submit"
-                      disabled={loading}
-                      className="w-full h-11 bg-blue-600 hover:bg-blue-700"
-                    >
-                      {loading ? "Signing in..." : "Login as Admin"}
-                    </Button>
-                  </form>
-                )}
-
-                {/* Register */}
-                {loginType === "register" && (
-                  <form onSubmit={handleRegister} className="space-y-4">
-                    <div className="space-y-2">
-                      <Label>Name</Label>
-                      <Input name="name" placeholder="Enter Name" required />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Email</Label>
-                      <Input name="email" type="email" placeholder="Enter Email" required />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Password</Label>
-                      <div className="relative">
-                        <Input
-                          name="password"
-                          type={showRegisterPassword ? "text" : "password"}
-                          placeholder="Enter Password"
-                          required
-                          className="pr-10"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowRegisterPassword((prev) => !prev)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
-                        >
-                          {showRegisterPassword ? (
-                            <DoorOpen className="text-green-500 rotate-12" size={20} />
-                          ) : (
-                            <DoorClosed className="text-gray-500" size={20} />
-                          )}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <Label className="font-normal text-sm">Role</Label>
-                        <select
-                          className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
-                          value={registerRole}
-                          onChange={(e) => {
-                            setRegisterRole(e.target.value);
-                            setSection("");
-                          }}
-                        >
-                          <option value="STUDENT">Student</option>
-                          <option value="CLASS_INCHARGE">Class Incharge</option>
-                          <option value="HOD">HOD</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    {(registerRole === "CLASS_INCHARGE" || registerRole === "HOD") && (
-                      <div className="rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs text-blue-800">
-                        <strong>Admin Verification Required:</strong> Newly registered{" "}
-                        {registerRole === "HOD" ? "HOD" : "Class Incharge"} accounts must be
-                        verified by the Administrator before they can approve student requests.
-                        You will be notified by email once verified.
-                      </div>
-                    )}
-
-                    {(registerRole === "CLASS_INCHARGE" ||
-                      registerRole === "HOD" ||
-                      course === "B.Tech" ||
-                      course === "M.Tech") && (
-                      <div>
-                        <Label className="font-normal text-sm">Branch</Label>
-                        <select
-                          name="branch"
-                          required={course === "B.Tech" || course === "M.Tech"}
-                          className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
-                          value={branch}
-                          onChange={(e) => setBranch(e.target.value)}
-                        >
-                          <option value="">Select Branch</option>
-                          <option value="Computer Science and Engineering">
-                            Computer Science and Engineering (CSE)
-                          </option>
-                          <option value="Artificial Intelligence and Data Science">
-                            Artificial Intelligence and Data Science (AIDS)
-                          </option>
-                          <option value="Information Technology">
-                            Information Technology (IT)
-                          </option>
-                          <option value="Electrical Engineering">
-                            Electrical Engineering (EE)
-                          </option>
-                          <option value="Mechanical Engineering">
-                            Mechanical Engineering (ME)
-                          </option>
-                          <option value="Civil Engineering">
-                            Civil Engineering (CE)
-                          </option>
-                        </select>
-                      </div>
-                    )}
-
-                    {registerRole === "STUDENT" && (
-                      <>
-                        <div className="grid grid-cols-2 gap-4">
-                          <div>
-                            <Label>Course</Label>
+                          <div className={`space-y-2 ${roleShake ? "animate-shake" : ""}`}>
+                            <Label>Select Role</Label>
                             <select
-                              name="course"
-                              value={course}
+                              value={facultyRole}
+                              disabled={isFacultyOtpActive}
                               onChange={(e) => {
-                                setCourse(e.target.value);
-                                if (e.target.value !== "B.Tech" && e.target.value !== "M.Tech") {
-                                  setBranch("");
-                                }
+                                setFacultyRole(e.target.value);
+                                setRoleError("");
+                                resetLoginOtpState();
                               }}
-                              className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
-                              required
+                              className="w-full h-10 border border-gray-300 rounded-md px-3 text-sm text-gray-800 bg-white disabled:opacity-50"
                             >
-                              <option value="">Select Course</option>
-                              <option value="B.Tech">B.Tech</option>
-                              <option value="BCA">BCA</option>
-                              <option value="BCOM">BCOM</option>
-                              <option value="BBA">BBA</option>
-                              <option value="MCA">MCA</option>
-                              <option value="MBA">MBA</option>
-                              <option value="M.Tech">M.Tech</option>
+                              <option value="class-incharge">Class Incharge</option>
+                              <option value="hod">HOD</option>
                             </select>
+                            {roleError && <p className="text-sm text-red-600">{roleError}</p>}
                           </div>
-                          <div>
-                            <Label>Year of Study</Label>
-                            <select
-                              name="yearOfStudy"
-                              className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
-                              required
+
+                          <div className={`space-y-2 ${passwordShake ? "animate-shake" : ""}`}>
+                            <Label htmlFor="faculty-password">Password</Label>
+                            <div className="relative">
+                              <Input
+                                id="faculty-password"
+                                name="password"
+                                type={showFacultyPassword ? "text" : "password"}
+                                value={facultyPassword}
+                                onChange={(e) => {
+                                  setFacultyPassword(e.target.value);
+                                  setPasswordError("");
+                                }}
+                                placeholder="Enter Password"
+                                className="h-11 pr-10"
+                                required
+                                disabled={isFacultyOtpActive}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowFacultyPassword((prev) => !prev)}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
+                              >
+                                {showFacultyPassword ? (
+                                  <DoorOpen className="text-green-500 rotate-12" size={20} />
+                                ) : (
+                                  <DoorClosed className="text-gray-500" size={20} />
+                                )}
+                              </button>
+                            </div>
+                            {passwordError && (
+                              <p className="text-sm text-red-600">{passwordError}</p>
+                            )}
+                          </div>
+
+                          {error && (
+                            <div className="text-sm text-red-600 bg-red-50 p-3 rounded-md border border-red-100">
+                              {error}
+                            </div>
+                          )}
+
+                          {authMethod === "password" ? (
+                            <Button
+                              type="submit"
+                              disabled={loading}
+                              className="w-full h-11 bg-blue-600 hover:bg-blue-700 text-white"
                             >
-                              <option value="">Select Year</option>
-                              <option value="1st Year">1st Year</option>
-                              <option value="2nd Year">2nd Year</option>
-                              <option value="3rd Year">3rd Year</option>
-                              <option value="4th Year">4th Year</option>
-                            </select>
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-4">
-                          <div>
-                            <Label>College ID</Label>
-                            <Input name="collegeId" placeholder="e.g. KF12XYZ0123" maxLength={20} required className="mt-1" />
-                          </div>
-                          <div>
-                            <Label>Roll Number</Label>
-                            <Input name="rollNumber" placeholder="e.g. 001" maxLength={20} required className="mt-1" />
-                          </div>
-                        </div>
-                        <div>
-                          <Label>Section</Label>
-                          <select
-                            name="section"
-                            className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
-                            value={section}
-                            onChange={(e) => setSection(e.target.value)}
-                            required
-                          >
-                            <option value="">Select Section</option>
-                            <option value="A">A</option>
-                            <option value="B">B</option>
-                            <option value="C">C</option>
-                            <option value="D">D</option>
-                          </select>
-                        </div>
-                      </>
-                    )}
-
-                    {registerRole === "CLASS_INCHARGE" && (
-                      <>
-                        <div>
-                          <Label>Employee ID</Label>
-                          <Input name="employeeId" placeholder="Enter Employee ID" required className="mt-1" />
-                        </div>
-                        <div>
-                          <Label>Section</Label>
-                          <select
-                            name="section"
-                            className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
-                            value={section}
-                            onChange={(e) => setSection(e.target.value)}
-                            required
-                          >
-                            <option value="">Select Section</option>
-                            <option value="A">A</option>
-                            <option value="B">B</option>
-                            <option value="C">C</option>
-                            <option value="D">D</option>
-                          </select>
-                        </div>
-                      </>
-                    )}
-
-                    {registerRole === "HOD" && (
-                      <div>
-                        <Label>Employee ID</Label>
-                        <Input name="employeeId" placeholder="Enter Employee ID" required className="mt-1" />
+                              {loading && (
+                                <span className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                              )}
+                              {loading
+                                ? "Signing in..."
+                                : `Login as ${facultyRole === "hod" ? "HOD" : "Class Incharge"}`}
+                            </Button>
+                          ) : !isFacultyOtpActive ? (
+                            <Button
+                              type="button"
+                              disabled={otpLoading}
+                              className="w-full h-11 bg-blue-600 hover:bg-blue-700 text-white"
+                              onClick={() => handleSendOtp("faculty")}
+                            >
+                              {otpLoading && (
+                                <span className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                              )}
+                              {otpLoading ? "Sending OTP..." : "Send OTP"}
+                            </Button>
+                          ) : (
+                            <div className="space-y-3 pt-1 animate-tab-enter">
+                              <p className="text-xs text-gray-600 text-center">
+                                Enter the 6-digit OTP sent to{" "}
+                                <span className="font-semibold text-gray-800">{otpEmail}</span>
+                              </p>
+                              {renderOtpBoxes("faculty")}
+                              <Button
+                                type="button"
+                                disabled={verifyLoading}
+                                className="w-full h-11 bg-green-600 hover:bg-green-700 text-white"
+                                onClick={handleVerifyOtp}
+                              >
+                                {verifyLoading ? "Verifying..." : "Verify OTP & Login"}
+                              </Button>
+                              <div className="flex gap-2">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  disabled={!canResend || otpLoading}
+                                  className="flex-1 h-9 text-xs"
+                                  onClick={() => handleSendOtp("faculty")}
+                                >
+                                  {canResend ? "Resend OTP" : `Resend in ${resendTimer}s`}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  className="h-9 text-xs text-gray-600"
+                                  onClick={resetLoginOtpState}
+                                >
+                                  Change Email
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </form>
                       </div>
                     )}
 
-                    <Button type="submit" className="w-full" disabled={loading}>
-                      {loading ? "Registering..." : "Register"}
-                    </Button>
-                  </form>
+                    {/* Admin Login */}
+                    {loginType === "admin" && (
+                      <form
+                        key="tab-admin"
+                        onSubmit={handlePasswordLogin}
+                        className="space-y-4 animate-tab-enter"
+                      >
+                        <div className="space-y-2">
+                          <Label htmlFor="admin-id">Admin Email</Label>
+                          <Input
+                            id="admin-id"
+                            name="identifier"
+                            value={adminEmail}
+                            onChange={(e) => setAdminEmail(e.target.value)}
+                            placeholder="Enter your email"
+                            className="h-11"
+                            required
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="admin-password">Password</Label>
+                          <div className="relative">
+                            <Input
+                              id="admin-password"
+                              name="password"
+                              type={showAdminPassword ? "text" : "password"}
+                              value={adminPassword}
+                              onChange={(e) => setAdminPassword(e.target.value)}
+                              placeholder="Enter your password"
+                              className="h-11 pr-10"
+                              required
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowAdminPassword((prev) => !prev)}
+                              className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
+                            >
+                              {showAdminPassword ? (
+                                <DoorOpen className="text-green-500 rotate-12" size={20} />
+                              ) : (
+                                <DoorClosed className="text-gray-500" size={20} />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                        {error && (
+                          <div className="text-sm text-red-600 bg-red-50 p-3 rounded-md border border-red-100">
+                            {error}
+                          </div>
+                        )}
+                        <Button
+                          type="submit"
+                          disabled={loading}
+                          className="w-full h-11 bg-blue-600 hover:bg-blue-700 text-white"
+                        >
+                          {loading && (
+                            <span className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                          )}
+                          {loading ? "Signing in..." : "Login as Admin"}
+                        </Button>
+                      </form>
+                    )}
+
+                    {/* Register */}
+                    {loginType === "register" && (
+                      <form
+                        key="tab-register"
+                        onSubmit={handleRegister}
+                        className="space-y-4 animate-tab-enter"
+                      >
+                        <div className="space-y-2">
+                          <Label>Name</Label>
+                          <Input name="name" placeholder="Enter Name" required />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Email</Label>
+                          <Input name="email" type="email" placeholder="Enter Email" required />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Password</Label>
+                          <div className="relative">
+                            <Input
+                              name="password"
+                              type={showRegisterPassword ? "text" : "password"}
+                              placeholder="Enter Password"
+                              required
+                              className="pr-10"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowRegisterPassword((prev) => !prev)}
+                              className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
+                            >
+                              {showRegisterPassword ? (
+                                <DoorOpen className="text-green-500 rotate-12" size={20} />
+                              ) : (
+                                <DoorClosed className="text-gray-500" size={20} />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <Label className="font-normal text-sm">Role</Label>
+                            <select
+                              className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
+                              value={registerRole}
+                              onChange={(e) => {
+                                setRegisterRole(e.target.value);
+                                setSection("");
+                              }}
+                            >
+                              <option value="STUDENT">Student</option>
+                              <option value="CLASS_INCHARGE">Class Incharge</option>
+                              <option value="HOD">HOD</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        {(registerRole === "CLASS_INCHARGE" || registerRole === "HOD") && (
+                          <div className="rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs text-blue-800">
+                            <strong>Admin Verification Required:</strong> Newly registered{" "}
+                            {registerRole === "HOD" ? "HOD" : "Class Incharge"} accounts must be
+                            verified by the Administrator before they can approve student requests.
+                            You will be notified by email once verified.
+                          </div>
+                        )}
+
+                        {(registerRole === "CLASS_INCHARGE" ||
+                          registerRole === "HOD" ||
+                          course === "B.Tech" ||
+                          course === "M.Tech") && (
+                          <div>
+                            <Label className="font-normal text-sm">Branch</Label>
+                            <select
+                              name="branch"
+                              required={course === "B.Tech" || course === "M.Tech"}
+                              className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
+                              value={branch}
+                              onChange={(e) => setBranch(e.target.value)}
+                            >
+                              <option value="">Select Branch</option>
+                              <option value="Computer Science and Engineering">
+                                Computer Science and Engineering (CSE)
+                              </option>
+                              <option value="Artificial Intelligence and Data Science">
+                                Artificial Intelligence and Data Science (AIDS)
+                              </option>
+                              <option value="Information Technology">
+                                Information Technology (IT)
+                              </option>
+                              <option value="Electrical Engineering">
+                                Electrical Engineering (EE)
+                              </option>
+                              <option value="Mechanical Engineering">
+                                Mechanical Engineering (ME)
+                              </option>
+                              <option value="Civil Engineering">
+                                Civil Engineering (CE)
+                              </option>
+                            </select>
+                          </div>
+                        )}
+
+                        {registerRole === "STUDENT" && (
+                          <>
+                            <div className="grid grid-cols-2 gap-4">
+                              <div>
+                                <Label>Course</Label>
+                                <select
+                                  name="course"
+                                  value={course}
+                                  onChange={(e) => {
+                                    setCourse(e.target.value);
+                                    if (e.target.value !== "B.Tech" && e.target.value !== "M.Tech") {
+                                      setBranch("");
+                                    }
+                                  }}
+                                  className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
+                                  required
+                                >
+                                  <option value="">Select Course</option>
+                                  <option value="B.Tech">B.Tech</option>
+                                  <option value="BCA">BCA</option>
+                                  <option value="BCOM">BCOM</option>
+                                  <option value="BBA">BBA</option>
+                                  <option value="MCA">MCA</option>
+                                  <option value="MBA">MBA</option>
+                                  <option value="M.Tech">M.Tech</option>
+                                </select>
+                              </div>
+                              <div>
+                                <Label>Year of Study</Label>
+                                <select
+                                  name="yearOfStudy"
+                                  className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
+                                  required
+                                >
+                                  <option value="">Select Year</option>
+                                  <option value="1st Year">1st Year</option>
+                                  <option value="2nd Year">2nd Year</option>
+                                  <option value="3rd Year">3rd Year</option>
+                                  <option value="4th Year">4th Year</option>
+                                </select>
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                              <div>
+                                <Label>College ID</Label>
+                                <Input
+                                  name="collegeId"
+                                  placeholder="e.g. KF12XYZ0123"
+                                  maxLength={20}
+                                  required
+                                  className="mt-1"
+                                />
+                              </div>
+                              <div>
+                                <Label>Roll Number</Label>
+                                <Input
+                                  name="rollNumber"
+                                  placeholder="e.g. 001"
+                                  maxLength={20}
+                                  required
+                                  className="mt-1"
+                                />
+                              </div>
+                            </div>
+                            <div>
+                              <Label>Section</Label>
+                              <select
+                                name="section"
+                                className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
+                                value={section}
+                                onChange={(e) => setSection(e.target.value)}
+                                required
+                              >
+                                <option value="">Select Section</option>
+                                <option value="A">A</option>
+                                <option value="B">B</option>
+                                <option value="C">C</option>
+                                <option value="D">D</option>
+                              </select>
+                            </div>
+                          </>
+                        )}
+
+                        {registerRole === "CLASS_INCHARGE" && (
+                          <>
+                            <div>
+                              <Label>Employee ID</Label>
+                              <Input
+                                name="employeeId"
+                                placeholder="Enter Employee ID"
+                                required
+                                className="mt-1"
+                              />
+                            </div>
+                            <div>
+                              <Label>Section</Label>
+                              <select
+                                name="section"
+                                className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
+                                value={section}
+                                onChange={(e) => setSection(e.target.value)}
+                                required
+                              >
+                                <option value="">Select Section</option>
+                                <option value="A">A</option>
+                                <option value="B">B</option>
+                                <option value="C">C</option>
+                                <option value="D">D</option>
+                              </select>
+                            </div>
+                          </>
+                        )}
+
+                        {registerRole === "HOD" && (
+                          <div>
+                            <Label>Employee ID</Label>
+                            <Input
+                              name="employeeId"
+                              placeholder="Enter Employee ID"
+                              required
+                              className="mt-1"
+                            />
+                          </div>
+                        )}
+
+                        <Button
+                          type="submit"
+                          className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+                          disabled={loading}
+                        >
+                          {loading ? "Registering..." : "Register"}
+                        </Button>
+                      </form>
+                    )}
+                  </>
                 )}
 
                 {/* Additional Links */}
                 <div className="text-center space-y-2 pt-4 border-t">
                   <p className="text-sm text-gray-600">Need help? Contact Support</p>
                   <div className="flex justify-center space-x-4 text-xs">
-                    <button
-                      type="button"
-                      className="text-blue-600 hover:underline cursor-pointer"
-                      onClick={() => {
-                        if (loginType === "register") setLoginType("student");
-                        setForgotStep(true);
-                        setResetStep(false);
-                      }}
-                    >
-                      Forgot Password?
-                    </button>
-                    <span className="text-gray-300">|</span>
+                    {!forgotStep && (
+                      <>
+                        <button
+                          type="button"
+                          className="text-blue-600 hover:underline cursor-pointer"
+                          onClick={() => {
+                            resetLoginOtpState();
+                            resetForgotState();
+                            setError(null);
+                            if (loginType === "student") setResetEmail(studentEmail);
+                            else if (loginType === "faculty") setResetEmail(facultyEmail);
+                            else if (loginType === "admin") setResetEmail(adminEmail);
+                            setForgotStep(true);
+                          }}
+                        >
+                          Forgot Password?
+                        </button>
+                        <span className="text-gray-300">|</span>
+                      </>
+                    )}
                     <button
                       type="button"
                       className="text-blue-600 hover:underline cursor-pointer"
