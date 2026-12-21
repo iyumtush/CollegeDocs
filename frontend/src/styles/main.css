@@ -1,0 +1,314 @@
+@import "tailwindcss";
+
+:root {
+  --radius: 0.625rem;
+  --background: #ffffff;
+  --foreground: #111827;
+  --border: #e5e7eb;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+    border-color: var(--border);
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: var(--background);
+    color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* ==================== Fluent Portal Animations ==================== */
+
+@keyframes shake {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  50% { transform: translateX(5px); }
+  75% { transform: translateX(-5px); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tabEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dialogIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes liveDotPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(22, 163, 74, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0);
+  }
+}
+
+@keyframes trackShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.animate-shake {
+  animation: shake 0.4s ease;
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.35s ease-out both;
+}
+
+.animate-fade-up {
+  animation: fadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-tab-enter {
+  animation: tabEnter 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-dialog-in {
+  animation: dialogIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-backdrop-in {
+  animation: fadeIn 0.2s ease-out both;
+}
+
+.animate-live-dot {
+  animation: liveDotPulse 2s infinite ease-out;
+}
+
+.stagger-1 { animation-delay: 40ms; }
+.stagger-2 { animation-delay: 90ms; }
+.stagger-3 { animation-delay: 140ms; }
+.stagger-4 { animation-delay: 190ms; }
+.stagger-5 { animation-delay: 240ms; }
+
+.card-hover {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.24s ease;
+}
+
+.card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px -12px rgba(37, 99, 235, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.06);
+}
+
+.banner-pattern {
+  background-image:
+    radial-gradient(circle at 85% 20%, rgba(255, 255, 255, 0.22) 0, rgba(255, 255, 255, 0.22) 2px, transparent 2px),
+    radial-gradient(circle at 15% 80%, rgba(255, 255, 255, 0.16) 0, rgba(255, 255, 255, 0.16) 34px, transparent 35px),
+    linear-gradient(125deg, #2563eb 0%, #4f46e5 100%);
+  background-size: 22px 22px, 100% 100%, 100% 100%;
+}
+
+.stepper-track-active {
+  background-image: linear-gradient(90deg, #16a34a 0%, #22c55e 50%, #16a34a 100%);
+  background-size: 200% 100%;
+  animation: trackShimmer 2.8s linear infinite;
+}
+
+/* Custom Benefit Logo Animations */
+.doc-request-icon .doc-page {
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transform-origin: center;
+}
+
+.doc-request-icon .doc-fold {
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transform-origin: 14px 8px;
+}
+
+.doc-request-icon .doc-line {
+  stroke-dasharray: 12;
+  stroke-dashoffset: 12;
+  animation: draw-line 2.5s infinite ease-in-out;
+}
+
+.doc-request-icon .doc-line-1 { animation-delay: 0.3s; }
+.doc-request-icon .doc-line-2 { animation-delay: 0.6s; }
+.doc-request-icon .doc-line-3 {
+  stroke-dasharray: 8;
+  stroke-dashoffset: 8;
+  animation: draw-line-short 2.5s infinite ease-in-out;
+  animation-delay: 0s;
+}
+
+@keyframes draw-line {
+  0% { stroke-dashoffset: 12; opacity: 0; }
+  25%, 75% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: -12; opacity: 0; }
+}
+
+@keyframes draw-line-short {
+  0% { stroke-dashoffset: 8; opacity: 0; }
+  25%, 75% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: -8; opacity: 0; }
+}
+
+.group:hover .doc-request-icon .doc-page {
+  transform: translateY(-1px) scale(1.02);
+}
+
+.group:hover .doc-request-icon .doc-fold {
+  transform: translate(-0.5px, 0.5px);
+}
+
+.approval-icon .node-1,
+.approval-icon .head-1 {
+  animation: pulse-node-1 2.5s infinite ease-in-out;
+}
+
+.approval-icon .node-2,
+.approval-icon .head-2 {
+  animation: pulse-node-2 2.5s infinite ease-in-out;
+}
+
+.approval-icon .check-mark {
+  stroke-dasharray: 10;
+  stroke-dashoffset: 10;
+  animation: draw-check 2.5s infinite ease-in-out;
+}
+
+.approval-icon .conn-line {
+  stroke-dasharray: 6;
+  stroke-dashoffset: 6;
+  animation: draw-conn 2.5s infinite ease-in-out;
+}
+
+@keyframes pulse-node-1 {
+  0%, 100% { opacity: 0.6; transform: scale(0.95); transform-origin: 9.5px 7px; }
+  40% { opacity: 1; transform: scale(1.05); transform-origin: 9.5px 7px; }
+}
+
+@keyframes pulse-node-2 {
+  0%, 100% { opacity: 0.5; transform: scale(0.93); transform-origin: 18px 9px; }
+  50% { opacity: 1; transform: scale(1.05); transform-origin: 18px 9px; }
+}
+
+@keyframes draw-check {
+  0%, 45% { stroke-dashoffset: 10; opacity: 0; }
+  70%, 90% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: -10; opacity: 0; }
+}
+
+@keyframes draw-conn {
+  0%, 30% { stroke-dashoffset: 6; opacity: 0; }
+  55%, 85% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: -6; opacity: 0; }
+}
+
+.signature-icon .shield-base {
+  animation: pulse-shield 3s infinite ease-in-out;
+  transform-origin: center;
+}
+
+.signature-icon .sig-draw {
+  stroke-dasharray: 22;
+  stroke-dashoffset: 22;
+  animation: draw-signature 3s infinite ease-in-out;
+}
+
+@keyframes pulse-shield {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(147, 51, 234, 0)); }
+  50% { transform: scale(1.02); filter: drop-shadow(0 0 3px rgba(147, 51, 234, 0.35)); }
+}
+
+@keyframes draw-signature {
+  0%, 15% { stroke-dashoffset: 22; opacity: 0; }
+  50%, 80% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: -22; opacity: 0; }
+}
+
+.tracking-icon .cap-float {
+  animation: float-cap 3s infinite ease-in-out;
+  transform-origin: center;
+}
+
+.tracking-icon .tracking-ping {
+  transform-origin: 12px 18px;
+  animation: ping-wave 2s infinite cubic-bezier(0, 0, 0.2, 1);
+  opacity: 0;
+}
+
+.tracking-icon .tracking-ping.delay-1 {
+  animation-delay: 1s;
+}
+
+@keyframes float-cap {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-3px) rotate(1deg); }
+}
+
+@keyframes ping-wave {
+  0% { transform: scale(0.5); opacity: 0.9; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+
+.animate-stepper-pulse {
+  animation: stepper-pulse 1.8s infinite ease-in-out;
+}
+
+@keyframes stepper-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.5); }
+  70% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+}
+
+.animate-stepper-pulse-rejected {
+  animation: stepper-pulse-rejected 1.8s infinite ease-in-out;
+}
+
+@keyframes stepper-pulse-rejected {
+  0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+  70% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

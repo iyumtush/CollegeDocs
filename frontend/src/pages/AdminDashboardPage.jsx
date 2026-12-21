@@ -1,0 +1,772 @@
+import React, { useEffect, useState, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import {
+  ShieldCheck,
+  Clock,
+  CheckCircle,
+  XCircle,
+  Users,
+  Search,
+  LogOut,
+  Building,
+  Hash,
+  Mail,
+  Calendar,
+  RefreshCw,
+  MessageSquare,
+  Check,
+  RotateCcw,
+  UserCheck,
+  FileText,
+  GraduationCap,
+} from "lucide-react";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "../components/ui";
+import { apiUrl, getAuthHeaders } from "../api/client";
+
+function formatDate(val) {
+  if (!val) return "-";
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return val;
+  return d.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function getRoleLabel(role) {
+  if (role === "CLASS_INCHARGE") return "Class Incharge";
+  if (role === "HOD") return "HOD";
+  return role || "-";
+}
+
+export default function AdminDashboardPage() {
+  const navigate = useNavigate();
+  const [adminUser, setAdminUser] = useState(null);
+  const [token, setToken] = useState(null);
+  const [overview, setOverview] = useState({
+    totalStudents: 0,
+    totalFaculty: 0,
+    pendingFaculty: 0,
+    verifiedFaculty: 0,
+    rejectedFaculty: 0,
+    totalRequests: 0,
+    approvedDocuments: 0,
+  });
+  const [facultyList, setFacultyList] = useState([]);
+  const [studentsList, setStudentsList] = useState([]);
+  const [activeTab, setActiveTab] = useState("pending");
+  const [roleFilter, setRoleFilter] = useState("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [noteInputs, setNoteInputs] = useState({});
+  const [processingId, setProcessingId] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleLogout = useCallback(() => {
+    sessionStorage.clear();
+    navigate("/", { replace: true });
+  }, [navigate]);
+
+  useEffect(() => {
+    const storedToken = sessionStorage.getItem("token");
+    const savedUser = sessionStorage.getItem("user");
+
+    if (!storedToken || !savedUser) {
+      navigate("/", { replace: true });
+      return;
+    }
+
+    const parsed = JSON.parse(savedUser);
+    if (parsed.role !== "ADMIN") {
+      navigate("/", { replace: true });
+      return;
+    }
+
+    setAdminUser(parsed);
+    setToken(storedToken);
+  }, [navigate]);
+
+  const fetchAll = useCallback(
+    async (isManual = false) => {
+      if (!token) return;
+      if (isManual) setRefreshing(true);
+      try {
+        const headers = getAuthHeaders(token);
+        const [ovRes, facRes, stuRes] = await Promise.all([
+          fetch(apiUrl("/api/admin/overview"), { headers }),
+          fetch(apiUrl("/api/admin/faculty"), { headers }),
+          fetch(apiUrl("/api/admin/students"), { headers }),
+        ]);
+
+        if (ovRes.status === 401 || ovRes.status === 403) {
+          handleLogout();
+          return;
+        }
+
+        if (ovRes.ok) {
+          setOverview(await ovRes.json());
+        }
+        if (facRes.ok) {
+          const data = await facRes.json();
+          setFacultyList(data.faculty || []);
+        }
+        if (stuRes.ok) {
+          const data = await stuRes.json();
+          setStudentsList(data.students || []);
+        }
+      } catch (err) {
+        console.error("Failed loading admin data", err);
+        if (isManual) toast.error("Failed to refresh admin data");
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [token, handleLogout]
+  );
+
+  useEffect(() => {
+    if (!token || !adminUser) return;
+    fetchAll();
+    const interval = setInterval(() => fetchAll(false), 5000);
+    return () => clearInterval(interval);
+  }, [token, adminUser, fetchAll]);
+
+  const handleVerify = async (facultyId, targetStatus) => {
+    if (!token) return;
+    try {
+      setProcessingId(`${facultyId}-${targetStatus}`);
+      const note = (noteInputs[facultyId] || "").trim();
+      const res = await fetch(apiUrl(`/api/admin/faculty/${facultyId}/verify`), {
+        method: "PATCH",
+        headers: getAuthHeaders(token, { "Content-Type": "application/json" }),
+        body: JSON.stringify({ status: targetStatus, note: note || null }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.message || "Failed to update verification status");
+        return;
+      }
+
+      if (targetStatus === "APPROVED") {
+        toast.success("Faculty verified & notified by email");
+      } else if (targetStatus === "REJECTED") {
+        toast.error("Faculty verification declined");
+      } else {
+        toast.info("Moved back to pending review");
+      }
+
+      setNoteInputs((prev) => ({ ...prev, [facultyId]: "" }));
+      await fetchAll(false);
+    } catch (err) {
+      console.error(err);
+      toast.error("Network error while updating status");
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  if (!adminUser || loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50 p-6">
+        <div className="mx-auto max-w-7xl animate-pulse space-y-6">
+          <div className="h-16 rounded-2xl bg-white/80 border border-gray-200" />
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="h-28 rounded-2xl bg-white/80 border border-gray-200" />
+            ))}
+          </div>
+          <div className="h-[460px] rounded-2xl bg-white/80 border border-gray-200" />
+        </div>
+      </div>
+    );
+  }
+
+  const pendingFaculty = facultyList.filter(
+    (f) => (f.verificationStatus || "APPROVED") === "PENDING"
+  );
+  const verifiedFaculty = facultyList.filter(
+    (f) => (f.verificationStatus || "APPROVED") === "APPROVED"
+  );
+  const rejectedFaculty = facultyList.filter(
+    (f) => (f.verificationStatus || "APPROVED") === "REJECTED"
+  );
+
+  const filterFaculty = (list) => {
+    const q = searchQuery.trim().toLowerCase();
+    return list.filter((f) => {
+      const matchesRole = roleFilter === "ALL" || f.role === roleFilter;
+      const matchesQuery =
+        !q ||
+        (f.name || "").toLowerCase().includes(q) ||
+        (f.email || "").toLowerCase().includes(q) ||
+        (f.employeeId || "").toLowerCase().includes(q) ||
+        (f.branch || "").toLowerCase().includes(q) ||
+        (f.section || "").toLowerCase().includes(q);
+      return matchesRole && matchesQuery;
+    });
+  };
+
+  const filteredStudents = studentsList.filter((s) => {
+    const q = searchQuery.trim().toLowerCase();
+    return (
+      !q ||
+      (s.name || "").toLowerCase().includes(q) ||
+      (s.email || "").toLowerCase().includes(q) ||
+      (s.collegeId || "").toLowerCase().includes(q) ||
+      (s.rollNumber || "").toLowerCase().includes(q) ||
+      (s.branch || "").toLowerCase().includes(q) ||
+      (s.course || "").toLowerCase().includes(q)
+    );
+  });
+
+  const activeFacultyList =
+    activeTab === "pending"
+      ? filterFaculty(pendingFaculty)
+      : activeTab === "verified"
+      ? filterFaculty(verifiedFaculty)
+      : filterFaculty(rejectedFaculty);
+
+  const getVerificationBadge = (status) => {
+    const s = status || "APPROVED";
+    if (s === "PENDING") {
+      return (
+        <Badge
+          variant="outline"
+          className="border-yellow-200 bg-yellow-50 text-yellow-700 px-3 py-1"
+        >
+          <Clock className="mr-1.5 h-3 w-3" /> Pending Verification
+        </Badge>
+      );
+    }
+    if (s === "REJECTED") {
+      return (
+        <Badge
+          variant="outline"
+          className="border-red-200 bg-red-50 text-red-700 px-3 py-1"
+        >
+          <XCircle className="mr-1.5 h-3 w-3" /> Rejected
+        </Badge>
+      );
+    }
+    return (
+      <Badge
+        variant="outline"
+        className="border-green-200 bg-green-50 text-green-700 px-3 py-1"
+      >
+        <ShieldCheck className="mr-1.5 h-3 w-3" /> Verified
+      </Badge>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50">
+      {/* Sticky Frosted Header */}
+      <header className="border-b border-gray-200/80 bg-white/85 backdrop-blur-md sticky top-0 z-40 shadow-xs animate-fade-in">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex h-16 items-center justify-between gap-4">
+            <div className="flex items-center space-x-3">
+              <img
+                src="/collegedocs-logo.png"
+                alt="CollegeDocs Logo"
+                className="w-10 h-10 object-contain"
+              />
+              <div>
+                <h1 className="text-lg font-bold text-gray-900 leading-tight">CollegeDocs</h1>
+                <p className="text-[11px] font-medium text-blue-600">
+                  Admin Portal • KDKCE Nagpur
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 sm:gap-4">
+              <Badge
+                variant="outline"
+                className="hidden lg:inline-flex border-indigo-200 bg-indigo-50 text-indigo-700 px-3 py-1"
+              >
+                <ShieldCheck className="mr-1.5 h-3.5 w-3.5" />
+                Administrator
+              </Badge>
+              <div className="hidden md:flex items-center gap-2 rounded-full border border-green-200 bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
+                <span className="h-2 w-2 rounded-full bg-green-500 animate-live-dot" />
+                Auto-sync active
+              </div>
+              <div className="hidden sm:flex flex-col items-end text-right">
+                <span className="text-sm font-semibold text-gray-900 leading-tight">
+                  {adminUser.name || "Administrator"}
+                </span>
+                <span className="text-[10px] font-medium text-gray-500 uppercase tracking-wider">
+                  ADMIN
+                </span>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-xl border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 transition-all"
+                onClick={handleLogout}
+              >
+                <LogOut className="mr-1.5 h-3.5 w-3.5" />
+                Logout
+              </Button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
+        {/* Compact Admin Header Banner */}
+        <Card className="overflow-hidden rounded-2xl border-0 banner-pattern text-white shadow-sm animate-fade-up">
+          <CardContent className="p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-2 text-xs font-medium text-blue-100">
+                <UserCheck className="h-4 w-4" />
+                Faculty & HOD Verification Console
+              </div>
+              <h2 className="text-2xl font-bold tracking-tight">
+                Verify Institutional Faculty Accounts
+              </h2>
+              <p className="text-sm text-blue-100 max-w-2xl">
+                Review newly registered Class Incharges and HODs before granting them permission to approve student certificates. Verified accounts are notified automatically by email.
+              </p>
+            </div>
+            <div className="shrink-0 flex items-center gap-3">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => fetchAll(true)}
+                disabled={refreshing}
+                className="rounded-xl bg-white/15 border-white/30 text-white hover:bg-white/25 hover:text-white"
+              >
+                <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+                Refresh
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* 4 KPI Summary Cards */}
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <Card className="relative overflow-hidden rounded-2xl border-yellow-100 bg-white card-hover animate-fade-up stagger-1">
+            <CardContent className="p-6 flex items-center justify-between">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                  Pending Verification
+                </p>
+                <h3 className="text-3xl font-bold text-yellow-600">
+                  {overview.pendingFaculty}
+                </h3>
+                <p className="text-[11px] text-gray-500">Awaiting Admin check</p>
+              </div>
+              <div className="rounded-2xl bg-yellow-50 border border-yellow-100 p-3 text-yellow-600">
+                <Clock className="h-6 w-6" />
+              </div>
+            </CardContent>
+            <div className="h-1 w-full bg-yellow-400" />
+          </Card>
+
+          <Card className="relative overflow-hidden rounded-2xl border-green-100 bg-white card-hover animate-fade-up stagger-2">
+            <CardContent className="p-6 flex items-center justify-between">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                  Verified Faculty
+                </p>
+                <h3 className="text-3xl font-bold text-green-600">
+                  {overview.verifiedFaculty}
+                </h3>
+                <p className="text-[11px] text-green-600 font-medium">Can approve requests</p>
+              </div>
+              <div className="rounded-2xl bg-green-50 border border-green-100 p-3 text-green-600">
+                <ShieldCheck className="h-6 w-6" />
+              </div>
+            </CardContent>
+            <div className="h-1 w-full bg-green-500" />
+          </Card>
+
+          <Card className="relative overflow-hidden rounded-2xl border-red-100 bg-white card-hover animate-fade-up stagger-3">
+            <CardContent className="p-6 flex items-center justify-between">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                  Rejected Accounts
+                </p>
+                <h3 className="text-3xl font-bold text-red-600">
+                  {overview.rejectedFaculty}
+                </h3>
+                <p className="text-[11px] text-gray-500">Access blocked</p>
+              </div>
+              <div className="rounded-2xl bg-red-50 border border-red-100 p-3 text-red-600">
+                <XCircle className="h-6 w-6" />
+              </div>
+            </CardContent>
+            <div className="h-1 w-full bg-red-500" />
+          </Card>
+
+          <Card className="relative overflow-hidden rounded-2xl border-blue-100 bg-white card-hover animate-fade-up stagger-4">
+            <CardContent className="p-6 flex items-center justify-between">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                  Students / Issued
+                </p>
+                <h3 className="text-3xl font-bold text-blue-600">
+                  {overview.totalStudents}
+                  <span className="text-base font-medium text-gray-400">
+                    {" "}/ {overview.approvedDocuments}
+                  </span>
+                </h3>
+                <p className="text-[11px] text-blue-600 font-medium">
+                  {overview.totalRequests} total requests
+                </p>
+              </div>
+              <div className="rounded-2xl bg-blue-50 border border-blue-100 p-3 text-blue-600">
+                <FileText className="h-6 w-6" />
+              </div>
+            </CardContent>
+            <div className="h-1 w-full bg-gradient-to-r from-blue-500 to-indigo-500" />
+          </Card>
+        </div>
+
+        {/* Navigation Tabs + Toolbar */}
+        <div className="space-y-4 animate-fade-up stagger-3">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 rounded-xl bg-gray-100 p-1 gap-1 border border-gray-200/70 w-full lg:w-auto">
+              {[
+                { id: "pending", label: "Pending Queue", count: pendingFaculty.length },
+                { id: "verified", label: "Verified Faculty", count: verifiedFaculty.length },
+                { id: "rejected", label: "Rejected", count: rejectedFaculty.length },
+                { id: "students", label: "Students", count: studentsList.length },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`rounded-lg px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                    activeTab === tab.id
+                      ? "bg-white text-blue-600 shadow-sm"
+                      : "text-gray-600 hover:text-gray-900"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                      tab.id === "pending" && tab.count > 0
+                        ? "bg-yellow-100 text-yellow-700"
+                        : activeTab === tab.id
+                        ? "bg-blue-50 text-blue-600"
+                        : "bg-gray-200/70 text-gray-600"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+              <div className="relative flex-1 sm:w-64">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={
+                    activeTab === "students"
+                      ? "Search student, ID, branch..."
+                      : "Search name, email, Employee ID..."
+                  }
+                  className="w-full h-9 pl-9 pr-3 rounded-xl border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 transition"
+                />
+              </div>
+              {activeTab !== "students" && (
+                <div className="flex gap-1.5">
+                  {[
+                    { id: "ALL", label: "All" },
+                    { id: "CLASS_INCHARGE", label: "Class Incharge" },
+                    { id: "HOD", label: "HOD" },
+                  ].map((pill) => (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() => setRoleFilter(pill.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                        roleFilter === pill.id
+                          ? "bg-blue-600 text-white shadow-xs"
+                          : "bg-white border border-gray-200 text-gray-600 hover:bg-gray-50"
+                      }`}
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* FACULTY VERIFICATION TABS */}
+          {activeTab !== "students" && (
+            <div key={`tab-${activeTab}`} className="space-y-4 animate-tab-enter">
+              {activeFacultyList.length === 0 ? (
+                <Card className="border-dashed border-2 border-gray-200 bg-white rounded-2xl">
+                  <CardContent className="py-14 text-center">
+                    <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 border border-blue-100">
+                      {activeTab === "pending" ? (
+                        <CheckCircle className="h-6 w-6" />
+                      ) : (
+                        <Users className="h-6 w-6" />
+                      )}
+                    </div>
+                    <h3 className="text-base font-bold text-gray-900 mb-1">
+                      {activeTab === "pending"
+                        ? "No Pending Verifications"
+                        : activeTab === "verified"
+                        ? "No Verified Faculty Found"
+                        : "No Rejected Faculty Accounts"}
+                    </h3>
+                    <p className="text-xs text-gray-500 max-w-sm mx-auto">
+                      {activeTab === "pending"
+                        ? "All newly registered Class Incharges and HODs have been reviewed."
+                        : "Try clearing your search or role filter."}
+                    </p>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="grid grid-cols-1 gap-4">
+                  {activeFacultyList.map((fac, idx) => {
+                    const status = fac.verificationStatus || "APPROVED";
+                    const isApproving = processingId === `${fac.id}-APPROVED`;
+                    const isRejecting = processingId === `${fac.id}-REJECTED`;
+                    const isResetting = processingId === `${fac.id}-PENDING`;
+
+                    return (
+                      <Card
+                        key={fac.id}
+                        className="rounded-2xl border border-gray-200 bg-white card-hover animate-fade-up"
+                        style={{ animationDelay: `${Math.min(idx * 45, 220)}ms` }}
+                      >
+                        <CardContent className="p-6 space-y-5">
+                          {/* Top row: identity + badges */}
+                          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                            <div className="flex items-start gap-4">
+                              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-lg font-bold text-white shadow-xs">
+                                {(fac.name || "F").charAt(0).toUpperCase()}
+                              </div>
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h3 className="text-base font-bold text-gray-900">
+                                    {fac.name || "Unnamed Faculty"}
+                                  </h3>
+                                  <Badge
+                                    variant="outline"
+                                    className="border-blue-200 bg-blue-50 text-blue-700 text-[11px]"
+                                  >
+                                    {getRoleLabel(fac.role)}
+                                  </Badge>
+                                </div>
+                                <p className="text-xs text-gray-600 flex items-center gap-1.5">
+                                  <Mail className="h-3.5 w-3.5 text-gray-400" />
+                                  {fac.email}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="shrink-0">{getVerificationBadge(status)}</div>
+                          </div>
+
+                          {/* Institutional Verification Details Grid */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-gray-50/70 border border-gray-100 rounded-xl p-4 text-xs">
+                            <div className="space-y-1">
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-1">
+                                <Hash className="h-3 w-3" /> Employee ID
+                              </span>
+                              <p className="font-semibold text-gray-900 font-mono">
+                                {fac.employeeId || "Not provided"}
+                              </p>
+                            </div>
+                            <div className="space-y-1">
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-1">
+                                <Building className="h-3 w-3" /> Department / Branch
+                              </span>
+                              <p className="font-semibold text-gray-900 leading-snug">
+                                {fac.branch || "Not provided"}
+                              </p>
+                            </div>
+                            <div className="space-y-1">
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                                Section Assigned
+                              </span>
+                              <p className="font-semibold text-gray-900">
+                                {fac.role === "HOD"
+                                  ? "All Sections (Department)"
+                                  : fac.section
+                                  ? `Section ${fac.section}`
+                                  : "Not provided"}
+                              </p>
+                            </div>
+                            <div className="space-y-1">
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-1">
+                                <Calendar className="h-3 w-3" /> Registered On
+                              </span>
+                              <p className="font-semibold text-gray-900">
+                                {formatDate(fac.createdAt)}
+                              </p>
+                            </div>
+                          </div>
+
+                          {fac.verificationNote && (
+                            <div className="rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-xs text-gray-700">
+                              <strong className="text-gray-900">Last Admin Remark:</strong>{" "}
+                              {fac.verificationNote}
+                            </div>
+                          )}
+
+                          {/* Verification Controls */}
+                          <div className="pt-3 border-t border-gray-100 flex flex-col md:flex-row md:items-center gap-3">
+                            <div className="relative flex-1">
+                              <MessageSquare className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                              <input
+                                type="text"
+                                value={noteInputs[fac.id] || ""}
+                                onChange={(e) =>
+                                  setNoteInputs((prev) => ({
+                                    ...prev,
+                                    [fac.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="Optional verification remark or rejection reason..."
+                                className="w-full h-9 pl-9 pr-3 rounded-xl border border-gray-200 text-xs bg-gray-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 transition"
+                              />
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              {status !== "APPROVED" && (
+                                <Button
+                                  disabled={isApproving || isRejecting || isResetting}
+                                  onClick={() => handleVerify(fac.id, "APPROVED")}
+                                  className="bg-green-600 hover:bg-green-700 text-white rounded-xl h-9 px-4 text-xs font-semibold shadow-xs transition-all active:scale-[0.98]"
+                                >
+                                  {isApproving ? (
+                                    <span className="mr-1.5 inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                                  ) : (
+                                    <Check className="mr-1.5 h-3.5 w-3.5" />
+                                  )}
+                                  Verify & Approve
+                                </Button>
+                              )}
+
+                              {status !== "REJECTED" && (
+                                <Button
+                                  variant="outline"
+                                  disabled={isApproving || isRejecting || isResetting}
+                                  onClick={() => handleVerify(fac.id, "REJECTED")}
+                                  className="bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 border-red-200 rounded-xl h-9 px-4 text-xs font-semibold transition-all active:scale-[0.98]"
+                                >
+                                  {isRejecting ? (
+                                    <span className="mr-1.5 inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-red-600 border-t-transparent" />
+                                  ) : (
+                                    <XCircle className="mr-1.5 h-3.5 w-3.5" />
+                                  )}
+                                  {status === "APPROVED" ? "Revoke Access" : "Reject"}
+                                </Button>
+                              )}
+
+                              {status !== "PENDING" && (
+                                <Button
+                                  variant="ghost"
+                                  disabled={isApproving || isRejecting || isResetting}
+                                  onClick={() => handleVerify(fac.id, "PENDING")}
+                                  className="rounded-xl h-9 px-3 text-xs text-gray-600 hover:bg-gray-100"
+                                >
+                                  <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                                  Move to Pending
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* STUDENTS DIRECTORY TAB */}
+          {activeTab === "students" && (
+            <div key="tab-students" className="animate-tab-enter">
+              <Card className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+                <CardHeader className="border-b border-gray-100 pb-4">
+                  <CardTitle className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                    <GraduationCap className="h-5 w-5 text-blue-600" />
+                    Registered Students
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Directory of all student accounts registered on CollegeDocs
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {filteredStudents.length === 0 ? (
+                    <div className="py-12 text-center text-sm text-gray-500">
+                      No matching student records found.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-sm">
+                        <thead className="bg-gray-50 border-b border-gray-100 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                          <tr>
+                            <th className="px-5 py-3.5">Student</th>
+                            <th className="px-5 py-3.5">College ID / Roll</th>
+                            <th className="px-5 py-3.5">Course & Year</th>
+                            <th className="px-5 py-3.5">Branch & Section</th>
+                            <th className="px-5 py-3.5">Joined</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                          {filteredStudents.map((s) => (
+                            <tr key={s.id} className="hover:bg-blue-50/30 transition-colors">
+                              <td className="px-5 py-3.5">
+                                <div className="font-semibold text-gray-900">{s.name || "-"}</div>
+                                <div className="text-xs text-gray-500">{s.email}</div>
+                              </td>
+                              <td className="px-5 py-3.5 text-xs">
+                                <div className="font-mono font-semibold text-gray-800">
+                                  {s.collegeId || "-"}
+                                </div>
+                                <div className="text-gray-500">Roll: {s.rollNumber || "-"}</div>
+                              </td>
+                              <td className="px-5 py-3.5 text-xs">
+                                <div className="font-medium text-gray-800">{s.course || "-"}</div>
+                                <div className="text-gray-500">{s.yearOfStudy || "-"}</div>
+                              </td>
+                              <td className="px-5 py-3.5 text-xs">
+                                <div className="font-medium text-gray-800">{s.branch || "-"}</div>
+                                <div className="text-gray-500">
+                                  {s.section ? `Section ${s.section}` : "-"}
+                                </div>
+                              </td>
+                              <td className="px-5 py-3.5 text-xs text-gray-500">
+                                {formatDate(s.createdAt)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,285 @@
+package com.collegedocs.auth;
+
+import com.collegedocs.common.ApiException;
+import com.collegedocs.common.Constants;
+import com.collegedocs.notification.BrevoEmailService;
+import com.collegedocs.security.JwtService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+
+@Service
+public class AuthService {
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+    private final BrevoEmailService emailService;
+
+    public AuthService(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService,
+            BrevoEmailService emailService
+    ) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
+        this.emailService = emailService;
+    }
+
+    @Transactional
+    public AuthDtos.UserDto register(AuthDtos.RegisterRequest req) {
+        String cleanEmail = req.email().trim();
+
+        if (userRepository.findByEmail(cleanEmail).isPresent()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "User already exists");
+        }
+
+        String role = req.role() != null && !req.role().isBlank() ? req.role() : Constants.Role.STUDENT;
+        boolean requiresAdminVerification = Constants.Role.CLASS_INCHARGE.equals(role)
+                || Constants.Role.HOD.equals(role);
+
+        UserEntity user = new UserEntity();
+        user.setName(req.name());
+        user.setEmail(cleanEmail);
+        user.setPasswordHash(passwordEncoder.encode(req.password()));
+        user.setRole(role);
+        user.setBranch(blankToNull(req.branch()));
+        user.setSection(blankToNull(req.section()));
+        user.setCollegeId(blankToNull(req.collegeId()));
+        user.setRollNumber(blankToNull(req.rollNumber()));
+        user.setEmployeeId(blankToNull(req.employeeId()));
+        user.setCourse(blankToNull(req.course()));
+        user.setYearOfStudy(blankToNull(req.yearOfStudy()));
+        user.setVerificationStatus(requiresAdminVerification
+                ? Constants.VerificationStatus.PENDING
+                : Constants.VerificationStatus.APPROVED);
+
+        UserEntity saved = userRepository.save(user);
+
+        if (requiresAdminVerification) {
+            String roleLabel = Constants.Role.CLASS_INCHARGE.equals(role) ? "Class Incharge" : "HOD";
+            try {
+                emailService.sendEmail(
+                        cleanEmail,
+                        "Registration Received - Pending Admin Verification",
+                        """
+                        Faculty Registration Received
+
+                        Dear %s,
+
+                        Thank you for registering on CollegeDocs as %s.
+
+                        Your account is currently pending verification by the college Administrator. Once verified, you will receive a confirmation email and can begin reviewing and approving student document requests.
+
+                        Details Submitted:
+                        - Role: %s
+                        - Department / Branch: %s
+                        - Employee ID: %s
+                        %s
+                        Regards,
+                        CollegeDocs Admin Team""".formatted(
+                                saved.getName() != null ? saved.getName() : "Faculty",
+                                roleLabel,
+                                roleLabel,
+                                saved.getBranch() != null ? saved.getBranch() : "N/A",
+                                saved.getEmployeeId() != null ? saved.getEmployeeId() : "N/A",
+                                saved.getSection() != null ? "- Section: " + saved.getSection() + "\n" : ""
+                        ),
+                        saved.getName() != null ? saved.getName() : "Faculty"
+                );
+            } catch (Exception e) {
+                log.error("Pending verification email failed for {}, user still created", cleanEmail, e);
+            }
+
+            // Notify Admin users
+            for (UserEntity admin : userRepository.findByRole(Constants.Role.ADMIN)) {
+                try {
+                    emailService.sendEmail(
+                            admin.getEmail(),
+                            "New Faculty Registration Awaiting Verification",
+                            """
+                            New Faculty Registration Awaiting Verification
+
+                            Dear Admin,
+
+                            A new %s account has registered on CollegeDocs and requires your verification before it can approve student requests.
+
+                            Applicant Details:
+                            - Name: %s
+                            - Email: %s
+                            - Role: %s
+                            - Department / Branch: %s
+                            - Employee ID: %s
+                            %s
+                            Please log in to the CollegeDocs Admin Portal to verify and approve or reject this request.
+
+                            Regards,
+                            CollegeDocs System""".formatted(
+                                    roleLabel,
+                                    saved.getName() != null ? saved.getName() : "N/A",
+                                    saved.getEmail(),
+                                    roleLabel,
+                                    saved.getBranch() != null ? saved.getBranch() : "N/A",
+                                    saved.getEmployeeId() != null ? saved.getEmployeeId() : "N/A",
+                                    saved.getSection() != null ? "- Section: " + saved.getSection() + "\n" : ""
+                            ),
+                            admin.getName() != null ? admin.getName() : "Admin"
+                    );
+                } catch (Exception e) {
+                    log.error("Admin notification email failed for {}", admin.getEmail(), e);
+                }
+            }
+        } else {
+            try {
+                emailService.sendEmail(
+                        cleanEmail,
+                        "Registration Successful",
+                        "Registration Successful",
+                        saved.getName() != null ? saved.getName() : "User"
+                );
+            } catch (Exception e) {
+                log.error("Welcome email failed for {}, user still created", cleanEmail, e);
+            }
+        }
+
+        return AuthDtos.UserDto.fromEntity(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public LoginResult login(AuthDtos.LoginRequest req) {
+        String cleanEmail = req.email().trim();
+        UserEntity user = userRepository.findByEmail(cleanEmail)
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Invalid credentials"));
+
+        if (!passwordEncoder.matches(req.password(), user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+        }
+
+        if (req.role() != null && !req.role().equals(user.getRole())) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid role selected");
+        }
+
+        String token = jwtService.generateToken(user.getId(), user.getRole(), user.getBranch(), user.getSection());
+        return new LoginResult(token, AuthDtos.UserDto.fromEntity(user));
+    }
+
+    @Transactional
+    public void sendOtp(AuthDtos.SendOtpRequest req) {
+        String cleanEmail = req.email().trim();
+        UserEntity user = userRepository.findByEmail(cleanEmail)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+
+        if (!passwordEncoder.matches(req.password(), user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid password");
+        }
+
+        if (req.role() != null && !req.role().equals(user.getRole())) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid role selected");
+        }
+
+        String otp = generateSixDigitOtp();
+        user.setOtp(otp);
+        user.setOtpExpiry(Instant.now().plus(5, ChronoUnit.MINUTES));
+        userRepository.save(user);
+
+        emailService.sendEmail(
+                cleanEmail,
+                "Your OTP Code",
+                "Your OTP is: " + otp + " It Expires In 5 Minutes",
+                user.getName() != null ? user.getName() : "User"
+        );
+    }
+
+    @Transactional
+    public LoginResult verifyOtp(AuthDtos.VerifyOtpRequest req) {
+        String cleanEmail = req.email().trim();
+        UserEntity user = userRepository.findByEmail(cleanEmail)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Invalid request"));
+
+        if (user.getOtp() == null || user.getOtpExpiry() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid request");
+        }
+
+        if (!user.getOtp().equals(req.otp().trim())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid OTP");
+        }
+
+        if (Instant.now().isAfter(user.getOtpExpiry())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "OTP expired");
+        }
+
+        user.setOtp(null);
+        user.setOtpExpiry(null);
+        userRepository.save(user);
+
+        String token = jwtService.generateToken(user.getId(), user.getRole(), user.getBranch(), user.getSection());
+        return new LoginResult(token, AuthDtos.UserDto.fromEntity(user));
+    }
+
+    @Transactional
+    public void forgotPassword(AuthDtos.ForgotPasswordRequest req) {
+        String cleanEmail = req.email().trim();
+        UserEntity user = userRepository.findByEmail(cleanEmail)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+
+        String otp = generateSixDigitOtp();
+        user.setOtp(otp);
+        user.setOtpExpiry(Instant.now().plus(5, ChronoUnit.MINUTES));
+        userRepository.save(user);
+
+        emailService.sendEmail(
+                cleanEmail,
+                "Reset Password OTP",
+                "OTP: " + otp,
+                user.getName() != null ? user.getName() : "User"
+        );
+    }
+
+    @Transactional
+    public void resetPassword(AuthDtos.ResetPasswordRequest req) {
+        String cleanEmail = req.email().trim();
+        UserEntity user = userRepository.findByEmail(cleanEmail)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Invalid OTP"));
+
+        if (user.getOtp() == null || !user.getOtp().equals(req.otp().trim())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid OTP");
+        }
+
+        if (user.getOtpExpiry() != null && Instant.now().isAfter(user.getOtpExpiry())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "OTP expired");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
+        user.setOtp(null);
+        user.setOtpExpiry(null);
+        userRepository.save(user);
+    }
+
+    @Transactional(readOnly = true)
+    public AuthDtos.UserDto getMe(String userId) {
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        return AuthDtos.UserDto.fromEntity(user);
+    }
+
+    private String generateSixDigitOtp() {
+        return String.valueOf(100000 + RANDOM.nextInt(900000));
+    }
+
+    private String blankToNull(String val) {
+        return val == null || val.isBlank() ? null : val.trim();
+    }
+
+    public record LoginResult(String token, AuthDtos.UserDto user) {}
+}
