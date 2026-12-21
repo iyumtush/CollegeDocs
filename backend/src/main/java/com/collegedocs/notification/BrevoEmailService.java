@@ -1,11 +1,14 @@
 package com.collegedocs.notification;
 
+import com.collegedocs.common.ApiException;
 import com.collegedocs.config.AppProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.util.List;
 import java.util.Map;
@@ -16,7 +19,7 @@ import java.util.regex.Pattern;
 public class BrevoEmailService {
     private static final Logger log = LoggerFactory.getLogger(BrevoEmailService.class);
     private static final String BREVO_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
-    private static final Pattern OTP_PATTERN = Pattern.compile("\\d{6}");
+    private static final Pattern OTP_PATTERN = Pattern.compile("\\b\\d{6}\\b");
     private static final Pattern URL_PATTERN = Pattern.compile("https?://\\S+");
 
     private final RestClient restClient;
@@ -28,18 +31,21 @@ public class BrevoEmailService {
     }
 
     public void sendEmail(String to, String subject, String text, String name) {
-        String apiKey = brevoConfig != null ? brevoConfig.apiKey() : null;
-        if (apiKey == null || apiKey.isBlank()) {
-            log.warn("BREVO_API_KEY is not configured; skipping email to {} with subject '{}'", to, subject);
-            return;
+        String apiKey = clean(brevoConfig != null ? brevoConfig.apiKey() : null);
+        if (apiKey.isEmpty() || apiKey.toLowerCase().contains("your-brevo-api-key")) {
+            log.error("BREVO_API_KEY is missing or still a placeholder; cannot send email '{}' to {}", subject, to);
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Email service is not configured. Set a valid BREVO_API_KEY in backend environment variables.");
         }
 
-        String senderEmail = brevoConfig.senderEmail() != null && !brevoConfig.senderEmail().isBlank()
-                ? brevoConfig.senderEmail()
-                : "noreply.collegedocs@gmail.com";
-        String senderName = brevoConfig.senderName() != null && !brevoConfig.senderName().isBlank()
-                ? brevoConfig.senderName()
-                : "CollegeDocs";
+        String senderEmail = clean(brevoConfig.senderEmail());
+        if (senderEmail.isEmpty()) {
+            senderEmail = "noreply.collegedocs@gmail.com";
+        }
+        String senderName = clean(brevoConfig.senderName());
+        if (senderName.isEmpty()) {
+            senderName = "CollegeDocs";
+        }
         String recipientName = name != null && !name.isBlank() ? name : "User";
 
         String htmlContent = buildHtmlContent(subject, text, recipientName);
@@ -51,20 +57,44 @@ public class BrevoEmailService {
                 "htmlContent", htmlContent
         );
 
-        restClient.post()
-                .uri(BREVO_ENDPOINT)
-                .contentType(MediaType.APPLICATION_JSON)
-                .header("api-key", apiKey)
-                .body(payload)
-                .retrieve()
-                .toBodilessEntity();
+        try {
+            var response = restClient.post()
+                    .uri(BREVO_ENDPOINT)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .header("api-key", apiKey)
+                    .body(payload)
+                    .retrieve()
+                    .toEntity(String.class);
 
-        log.info("Email sent via Brevo to {} ({})", to, subject);
+            log.info("Email sent via Brevo to {} ({}) status={} sender={} body={}",
+                    to, subject, response.getStatusCode(), senderEmail, response.getBody());
+        } catch (RestClientResponseException ex) {
+            log.error("Brevo API rejected email to {} ({}) sender={} status={} body={}",
+                    to, subject, senderEmail, ex.getStatusCode(), ex.getResponseBodyAsString());
+            throw new ApiException(HttpStatus.BAD_GATEWAY,
+                    "Brevo email failed (" + ex.getStatusCode().value() + "): " + ex.getResponseBodyAsString());
+        } catch (Exception ex) {
+            log.error("Brevo email request failed for {} ({})", to, subject, ex);
+            throw new ApiException(HttpStatus.BAD_GATEWAY,
+                    "Failed to reach email provider: " + ex.getMessage());
+        }
+    }
+
+    private String clean(String value) {
+        if (value == null) return "";
+        String trimmed = value.trim();
+        if (trimmed.length() >= 2
+                && ((trimmed.startsWith("\"") && trimmed.endsWith("\""))
+                || (trimmed.startsWith("'") && trimmed.endsWith("'")))) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1).trim();
+        }
+        return trimmed;
     }
 
     private String buildHtmlContent(String subject, String text, String name) {
         String lowerSubject = subject != null ? subject.toLowerCase() : "";
-        boolean isOtpEmail = lowerSubject.contains("otp") || lowerSubject.contains("verification");
+        boolean isOtpEmail = lowerSubject.contains("otp");
 
         String otp = "";
         if (isOtpEmail && text != null) {
