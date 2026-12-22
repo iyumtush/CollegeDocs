@@ -64,6 +64,27 @@ public class DataSourceConfig {
                     ALTER TABLE "User"
                     ADD COLUMN IF NOT EXISTS "verificationNote" TEXT
                     """);
+            stmt.execute("""
+                    ALTER TABLE "User"
+                    ADD COLUMN IF NOT EXISTS "domainUnverified" BOOLEAN NOT NULL DEFAULT FALSE
+                    """);
+            stmt.execute("""
+                    ALTER TABLE "User"
+                    ADD COLUMN IF NOT EXISTS "emailDomain" TEXT
+                    """);
+            stmt.execute("""
+                    CREATE TABLE IF NOT EXISTS "EmailDomainPolicy" (
+                        "id" INTEGER PRIMARY KEY,
+                        "allowAll" BOOLEAN NOT NULL DEFAULT TRUE,
+                        "allowedDomains" TEXT NOT NULL DEFAULT '',
+                        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                    """);
+            stmt.execute("""
+                    INSERT INTO "EmailDomainPolicy" ("id", "allowAll", "allowedDomains")
+                    VALUES (1, TRUE, '')
+                    ON CONFLICT ("id") DO NOTHING
+                    """);
         } catch (Exception e) {
             throw new IllegalStateException("Failed ensuring faculty verification columns on User table", e);
         }

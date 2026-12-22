@@ -13,7 +13,9 @@ public interface UserRepository extends JpaRepository<UserEntity, String> {
     List<UserEntity> findByRole(String role);
     List<UserEntity> findByRoleInOrderByCreatedAtDesc(Collection<String> roles);
     List<UserEntity> findByRoleOrderByCreatedAtDesc(String role);
+    List<UserEntity> findByDomainUnverifiedTrueOrderByCreatedAtDesc();
     long countByRole(String role);
     long countByRoleIn(Collection<String> roles);
     long countByRoleInAndVerificationStatus(Collection<String> roles, String verificationStatus);
+    long countByDomainUnverifiedTrueAndVerificationStatus(String verificationStatus);
 }

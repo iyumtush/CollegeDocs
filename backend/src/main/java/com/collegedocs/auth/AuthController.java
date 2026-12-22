@@ -21,11 +21,18 @@ public class AuthController {
     @PostMapping("/register")
     public ResponseEntity<Map<String, Object>> register(@Valid @RequestBody AuthDtos.RegisterRequest request) {
         AuthDtos.UserDto user = authService.register(request);
-        String msg = "PENDING".equals(user.verificationStatus())
-                ? "Registration submitted! Your account is pending Admin verification."
-                : "Registration successful";
+        String msg;
+        if (user.domainUnverified()) {
+            String domainLabel = user.emailDomain() != null ? "@" + user.emailDomain() : "your email domain";
+            msg = "Your email domain (" + domainLabel + ") is not verified. Your request has been sent to the Admin Panel. Please contact the Admin or College Department for login and registration verification.";
+        } else if ("PENDING".equals(user.verificationStatus())) {
+            msg = "Registration submitted! Your account is pending Admin verification.";
+        } else {
+            msg = "Registration successful";
+        }
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
                 "message", msg,
+                "domainUnverified", user.domainUnverified(),
                 "user", user
         ));
     }

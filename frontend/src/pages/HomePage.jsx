@@ -13,6 +13,7 @@ import {
   KeyRound,
   ShieldCheck,
   ArrowLeft,
+  AlertTriangle,
 } from "lucide-react";
 import {
   Badge,
@@ -64,9 +65,12 @@ export default function HomePage() {
 
   // Register state
   const [registerRole, setRegisterRole] = useState("STUDENT");
+  const [registerEmail, setRegisterEmail] = useState("");
   const [branch, setBranch] = useState("");
   const [course, setCourse] = useState("");
   const [section, setSection] = useState("");
+  const [domainPolicy, setDomainPolicy] = useState({ allowAll: true, allowedDomains: [] });
+  const [domainNotice, setDomainNotice] = useState(null);
 
   // Password visibility
   const [showLoginPassword, setShowLoginPassword] = useState(false);
@@ -149,6 +153,23 @@ export default function HomePage() {
       }
     };
     loadStats();
+  }, []);
+
+  useEffect(() => {
+    const loadDomainPolicy = async () => {
+      try {
+        const res = await fetch(apiUrl("/api/domain-policy"));
+        if (!res.ok) return;
+        const data = await res.json();
+        setDomainPolicy({
+          allowAll: data.allowAll !== false,
+          allowedDomains: Array.isArray(data.allowedDomains) ? data.allowedDomains : [],
+        });
+      } catch (err) {
+        console.error("Failed to load domain policy", err);
+      }
+    };
+    loadDomainPolicy();
   }, []);
 
   useEffect(() => {
@@ -424,8 +445,20 @@ export default function HomePage() {
         return;
       }
 
-      toast.success(data.message || "Registration successful");
+      if (data.domainUnverified) {
+        setDomainNotice(
+          data.message ||
+            "Your email domain is not verified. Your request has been sent to the Admin Panel. Please contact the Admin or College Department for login and registration verification."
+        );
+        toast.warning(
+          "Registration sent to Admin — please contact Admin or your department for verification."
+        );
+      } else {
+        setDomainNotice(null);
+        toast.success(data.message || "Registration successful");
+      }
       form.reset();
+      setRegisterEmail("");
       setCourse("");
       setBranch("");
       setSection("");
@@ -1208,13 +1241,58 @@ export default function HomePage() {
                         onSubmit={handleRegister}
                         className="space-y-4 animate-tab-enter"
                       >
+                        {domainNotice && (
+                          <div className="flex items-start gap-2.5 rounded-xl border border-yellow-200 bg-yellow-50 px-3.5 py-3 text-xs text-yellow-900">
+                            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-yellow-600" />
+                            <div className="space-y-1">
+                              <p className="font-semibold">Unverified Email Domain — Pending Review</p>
+                              <p className="leading-relaxed text-yellow-800">{domainNotice}</p>
+                            </div>
+                          </div>
+                        )}
                         <div className="space-y-2">
                           <Label>Name</Label>
                           <Input name="name" placeholder="Enter Name" required />
                         </div>
                         <div className="space-y-2">
                           <Label>Email</Label>
-                          <Input name="email" type="email" placeholder="Enter Email" required />
+                          <Input
+                            name="email"
+                            type="email"
+                            value={registerEmail}
+                            onChange={(e) => {
+                              setRegisterEmail(e.target.value);
+                              if (domainNotice) setDomainNotice(null);
+                            }}
+                            placeholder="Enter Email"
+                            required
+                          />
+                          {!domainPolicy.allowAll && domainPolicy.allowedDomains.length > 0 && (() => {
+                            const atIdx = registerEmail.lastIndexOf("@");
+                            const typedDomain =
+                              atIdx >= 0 && atIdx < registerEmail.length - 1
+                                ? registerEmail.slice(atIdx + 1).trim().toLowerCase()
+                                : "";
+                            const isUnverifiedTyped =
+                              typedDomain &&
+                              typedDomain.includes(".") &&
+                              !domainPolicy.allowedDomains.includes(typedDomain);
+                            return isUnverifiedTyped ? (
+                              <div className="flex items-start gap-2 rounded-lg border border-yellow-200 bg-yellow-50 px-3 py-2 text-[11px] text-yellow-800">
+                                <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-yellow-600" />
+                                <span>
+                                  <strong>@{typedDomain}</strong> is not a verified domain. You can still submit — your request will go to the Admin Panel, and you should contact the Admin or College Department for verification.
+                                </span>
+                              </div>
+                            ) : (
+                              <p className="text-[11px] text-gray-500">
+                                Verified domains:{" "}
+                                <span className="font-medium text-blue-600">
+                                  {domainPolicy.allowedDomains.map((d) => `@${d}`).join(", ")}
+                                </span>
+                              </p>
+                            );
+                          })()}
                         </div>
                         <div className="space-y-2">
                           <Label>Password</Label>

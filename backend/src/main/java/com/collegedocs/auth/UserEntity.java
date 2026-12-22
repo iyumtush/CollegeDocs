@@ -63,6 +63,12 @@ public class UserEntity {
     @Column(name = "verificationNote")
     private String verificationNote;
 
+    @Column(name = "domainUnverified", nullable = false)
+    private boolean domainUnverified = false;
+
+    @Column(name = "emailDomain")
+    private String emailDomain;
+
     @PrePersist
     public void prePersist() {
         if (this.createdAt == null) {
@@ -129,4 +135,10 @@ public class UserEntity {
 
     public String getVerificationNote() { return verificationNote; }
     public void setVerificationNote(String verificationNote) { this.verificationNote = verificationNote; }
+
+    public boolean isDomainUnverified() { return domainUnverified; }
+    public void setDomainUnverified(boolean domainUnverified) { this.domainUnverified = domainUnverified; }
+
+    public String getEmailDomain() { return emailDomain; }
+    public void setEmailDomain(String emailDomain) { this.emailDomain = emailDomain; }
 }

@@ -2,6 +2,7 @@ package com.collegedocs.auth;
 
 import com.collegedocs.common.ApiException;
 import com.collegedocs.common.Constants;
+import com.collegedocs.domain.EmailDomainPolicyService;
 import com.collegedocs.notification.BrevoEmailService;
 import com.collegedocs.security.JwtService;
 import org.slf4j.Logger;
@@ -24,17 +25,20 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final BrevoEmailService emailService;
+    private final EmailDomainPolicyService domainPolicyService;
 
     public AuthService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
-            BrevoEmailService emailService
+            BrevoEmailService emailService,
+            EmailDomainPolicyService domainPolicyService
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.emailService = emailService;
+        this.domainPolicyService = domainPolicyService;
     }
 
     @Transactional
@@ -46,8 +50,11 @@ public class AuthService {
         }
 
         String role = req.role() != null && !req.role().isBlank() ? req.role() : Constants.Role.STUDENT;
-        boolean requiresAdminVerification = Constants.Role.CLASS_INCHARGE.equals(role)
+        String emailDomain = domainPolicyService.extractDomain(cleanEmail);
+        boolean domainAllowed = domainPolicyService.isEmailAllowed(cleanEmail);
+        boolean isFacultyRole = Constants.Role.CLASS_INCHARGE.equals(role)
                 || Constants.Role.HOD.equals(role);
+        boolean requiresAdminVerification = isFacultyRole || !domainAllowed;
 
         UserEntity user = new UserEntity();
         user.setName(req.name());
@@ -61,13 +68,105 @@ public class AuthService {
         user.setEmployeeId(blankToNull(req.employeeId()));
         user.setCourse(blankToNull(req.course()));
         user.setYearOfStudy(blankToNull(req.yearOfStudy()));
+        user.setEmailDomain(emailDomain);
+        user.setDomainUnverified(!domainAllowed);
         user.setVerificationStatus(requiresAdminVerification
                 ? Constants.VerificationStatus.PENDING
                 : Constants.VerificationStatus.APPROVED);
+        if (!domainAllowed) {
+            user.setVerificationNote(
+                    "Unverified email domain: @" + (emailDomain != null ? emailDomain : "unknown")
+                            + " — awaiting Admin/Department verification"
+            );
+        }
 
         UserEntity saved = userRepository.save(user);
 
-        if (requiresAdminVerification) {
+        if (!domainAllowed) {
+            String roleLabel = switch (role) {
+                case Constants.Role.CLASS_INCHARGE -> "Class Incharge";
+                case Constants.Role.HOD -> "HOD";
+                default -> "Student";
+            };
+            String domainLabel = emailDomain != null ? "@" + emailDomain : cleanEmail;
+            try {
+                emailService.sendEmail(
+                        cleanEmail,
+                        "Unverified Email Domain - Contact Admin for Verification",
+                        """
+                        Registration Verification Required
+
+                        Dear %s,
+
+                        Thank you for registering on CollegeDocs as %s.
+
+                        Your email domain (%s) is not on the list of verified domains configured by the college Administrator.
+
+                        What happens next?
+                        - Your registration request has been forwarded to the Admin Panel for review.
+                        - Please contact the college Administrator or your Department for login and registration verification.
+                        - You will receive an email notification once your account is verified and unlocked.
+
+                        Details Submitted:
+                        - Role: %s
+                        - Email: %s
+                        - Department / Branch: %s
+                        %s
+                        Regards,
+                        CollegeDocs Admin Team""".formatted(
+                                saved.getName() != null ? saved.getName() : "User",
+                                roleLabel,
+                                domainLabel,
+                                roleLabel,
+                                saved.getEmail(),
+                                saved.getBranch() != null ? saved.getBranch() : "N/A",
+                                saved.getSection() != null ? "- Section: " + saved.getSection() + "\n" : ""
+                        ),
+                        saved.getName() != null ? saved.getName() : "User"
+                );
+            } catch (Exception e) {
+                log.error("Unverified domain email failed for {}, user still created", cleanEmail, e);
+            }
+
+            // Notify Admin users about the unverified-domain registration request
+            for (UserEntity admin : userRepository.findByRole(Constants.Role.ADMIN)) {
+                try {
+                    emailService.sendEmail(
+                            admin.getEmail(),
+                            "Unverified Domain Registration Request (" + domainLabel + ")",
+                            """
+                            Unverified Email Domain Registration Request
+
+                            Dear Admin,
+
+                            A user attempted to register with an unverified email domain (%s) that is not currently allowed under your domain policy.
+
+                            Applicant Details:
+                            - Name: %s
+                            - Email: %s
+                            - Domain: %s
+                            - Role: %s
+                            - Department / Branch: %s
+                            %s
+                            Please review and approve or reject this request in the CollegeDocs Admin Portal -> Domains tab.
+
+                            Regards,
+                            CollegeDocs System""".formatted(
+                                    domainLabel,
+                                    saved.getName() != null ? saved.getName() : "N/A",
+                                    saved.getEmail(),
+                                    domainLabel,
+                                    roleLabel,
+                                    saved.getBranch() != null ? saved.getBranch() : "N/A",
+                                    saved.getSection() != null ? "- Section: " + saved.getSection() + "\n" : ""
+                            ),
+                            admin.getName() != null ? admin.getName() : "Admin"
+                    );
+                } catch (Exception e) {
+                    log.error("Admin domain notification failed for {}", admin.getEmail(), e);
+                }
+            }
+        } else if (isFacultyRole) {
             String roleLabel = Constants.Role.CLASS_INCHARGE.equals(role) ? "Class Incharge" : "HOD";
             try {
                 emailService.sendEmail(

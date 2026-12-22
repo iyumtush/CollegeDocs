@@ -61,6 +61,8 @@ public final class AuthDtos {
             String verificationStatus,
             String verifiedAt,
             String verificationNote,
+            boolean domainUnverified,
+            String emailDomain,
             String createdAt
     ) {
         public static UserDto fromEntity(UserEntity user) {
@@ -79,6 +81,8 @@ public final class AuthDtos {
                     user.getVerificationStatus() != null ? user.getVerificationStatus() : "APPROVED",
                     user.getVerifiedAt() != null ? user.getVerifiedAt().toString() : null,
                     user.getVerificationNote(),
+                    user.isDomainUnverified(),
+                    user.getEmailDomain(),
                     user.getCreatedAt() != null ? user.getCreatedAt().toString() : null
             );
         }

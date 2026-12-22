@@ -13,6 +13,7 @@ import {
   Milestone,
   Building,
   AlertCircle,
+  AlertTriangle,
   Send,
   ShieldCheck,
   Award,
@@ -204,8 +205,51 @@ export default function StudentDashboardPage() {
     return () => clearInterval(interval);
   }, [token, fetchRequests]);
 
+  // Poll profile status so unverified students unlock automatically once Admin approves
+  useEffect(() => {
+    if (!token) return;
+    const syncProfile = async () => {
+      try {
+        const res = await fetch(apiUrl("/api/auth/me"), {
+          headers: getAuthHeaders(token),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.user) return;
+        setUser((prev) => {
+          if (
+            prev &&
+            prev.verificationStatus === "PENDING" &&
+            data.user.verificationStatus === "APPROVED"
+          ) {
+            toast.success("Your account & email domain have been verified by Admin!");
+          } else if (
+            prev &&
+            prev.verificationStatus !== "REJECTED" &&
+            data.user.verificationStatus === "REJECTED"
+          ) {
+            toast.error("Your registration verification was declined by Admin.");
+          }
+          sessionStorage.setItem("user", JSON.stringify(data.user));
+          return data.user;
+        });
+      } catch {
+        // Ignore transient network errors during background poll
+      }
+    };
+    syncProfile();
+    const interval = setInterval(syncProfile, 5000);
+    return () => clearInterval(interval);
+  }, [token]);
+
   const handleCreateRequest = async (e) => {
     e.preventDefault();
+    if ((user?.verificationStatus || "APPROVED") !== "APPROVED") {
+      toast.error(
+        "Your account is awaiting verification. Please contact the Admin or College Department."
+      );
+      return;
+    }
     if (!formData.documentType) {
       toast.error("Please select a document type.");
       return;
@@ -339,6 +383,9 @@ export default function StudentDashboardPage() {
   const completionRate =
     requests.length > 0 ? Math.round((approvedHistory.length / requests.length) * 100) : 0;
 
+  const verificationStatus = user.verificationStatus || "APPROVED";
+  const isAccountVerified = verificationStatus === "APPROVED";
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50">
       {/* Sticky Frosted Glass Header */}
@@ -388,6 +435,51 @@ export default function StudentDashboardPage() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
+        {!isAccountVerified && (
+          <Card
+            className={`rounded-2xl border animate-fade-up ${
+              verificationStatus === "REJECTED"
+                ? "border-red-200 bg-red-50/90"
+                : "border-yellow-200 bg-yellow-50/90"
+            }`}
+          >
+            <CardContent className="p-5 flex items-start gap-3.5">
+              <AlertTriangle
+                className={`h-5 w-5 shrink-0 mt-0.5 ${
+                  verificationStatus === "REJECTED" ? "text-red-600" : "text-yellow-600"
+                }`}
+              />
+              <div className="space-y-1">
+                <h3
+                  className={`text-sm font-bold ${
+                    verificationStatus === "REJECTED" ? "text-red-900" : "text-yellow-900"
+                  }`}
+                >
+                  {verificationStatus === "REJECTED"
+                    ? "Registration Verification Declined"
+                    : user.domainUnverified
+                    ? `Unverified Email Domain (${user.emailDomain ? `@${user.emailDomain}` : "Pending Check"})`
+                    : "Account Pending Admin Verification"}
+                </h3>
+                <p
+                  className={`text-xs leading-relaxed ${
+                    verificationStatus === "REJECTED" ? "text-red-700" : "text-yellow-800"
+                  }`}
+                >
+                  {verificationStatus === "REJECTED"
+                    ? "Your email domain or registration could not be verified by the Administrator. Please contact the Admin or your College Department for login and registration verification."
+                    : `Your email domain (${user.emailDomain ? `@${user.emailDomain}` : user.email}) is not on the college's verified domain list. Your request has been sent to the Admin Panel — please contact the Admin or College Department for login and registration verification.`}
+                </p>
+                {user.verificationNote && (
+                  <p className="text-xs font-medium text-gray-800 pt-1">
+                    <strong>Admin Note:</strong> {user.verificationNote}
+                  </p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Welcome Banner & KPI Stats */}
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
           <Card className="relative overflow-hidden rounded-2xl border-blue-100 bg-white card-hover animate-fade-up stagger-1">
@@ -554,6 +646,7 @@ export default function StudentDashboardPage() {
               </div>
 
               <Button
+                disabled={!isAccountVerified}
                 onClick={() => setIsCreateDialogOpen(true)}
                 className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-sm hover:shadow-md h-10 px-5 shrink-0 transition-all active:scale-[0.98]"
               >

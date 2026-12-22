@@ -329,6 +329,8 @@ export default function FacultyDashboardPage() {
                 >
                   {verificationStatus === "REJECTED"
                     ? "Faculty Verification Rejected by Admin"
+                    : user.domainUnverified
+                    ? `Unverified Email Domain (${user.emailDomain ? `@${user.emailDomain}` : "Pending"}) — Admin Verification Required`
                     : "Account Pending Admin Verification"}
                 </h3>
                 <p
@@ -337,7 +339,9 @@ export default function FacultyDashboardPage() {
                   }`}
                 >
                   {verificationStatus === "REJECTED"
-                    ? "Your account could not be verified by the college administrator, so approval actions are disabled. Please contact Admin or submit a ticket through Support."
+                    ? "Your account could not be verified by the college administrator, so approval actions are disabled. Please contact the Admin or College Department for login and registration verification."
+                    : user.domainUnverified
+                    ? `Your email domain (${user.emailDomain ? `@${user.emailDomain}` : user.email}) is not on the verified domain list. Please contact the Admin or College Department for login and registration verification. Once verified, you will be notified by email and this dashboard will unlock automatically.`
                     : "Your registration is under review by the college administrator. Once verified, you will be notified by email and this dashboard will unlock automatically."}
                 </p>
                 {user.verificationNote && (

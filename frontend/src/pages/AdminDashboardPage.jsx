@@ -23,6 +23,11 @@ import {
   Download,
   FileSpreadsheet,
   BarChart3,
+  Globe,
+  Plus,
+  X,
+  AlertTriangle,
+  Save,
 } from "lucide-react";
 import {
   Badge,
@@ -32,9 +37,11 @@ import {
   CardHeader,
   CardTitle,
   CardDescription,
+  Input,
 } from "../components/ui";
 import { apiUrl, getAuthHeaders } from "../api/client";
 import ThemeToggle from "../components/ThemeToggle";
+import SegmentedControl from "../components/arc/segmented-control/segmented-control";
 
 function formatDate(val) {
   if (!val) return "-";
@@ -63,11 +70,21 @@ export default function AdminDashboardPage() {
     pendingFaculty: 0,
     verifiedFaculty: 0,
     rejectedFaculty: 0,
+    pendingDomainRequests: 0,
     totalRequests: 0,
     approvedDocuments: 0,
   });
   const [facultyList, setFacultyList] = useState([]);
   const [studentsList, setStudentsList] = useState([]);
+  const [domainRequests, setDomainRequests] = useState([]);
+  const [domainPolicy, setDomainPolicy] = useState({ allowAll: true, allowedDomains: [], updatedAt: null });
+  const [policyAllowAll, setPolicyAllowAll] = useState(true);
+  const [policyDomains, setPolicyDomains] = useState([]);
+  const [domainInput, setDomainInput] = useState("");
+  const [policyDirty, setPolicyDirty] = useState(false);
+  const [savingPolicy, setSavingPolicy] = useState(false);
+  const [domainNoteInputs, setDomainNoteInputs] = useState({});
+  const [domainProcessingId, setDomainProcessingId] = useState(null);
   const [recordsReport, setRecordsReport] = useState({
     generatedAt: "",
     summary: { totalApplications: 0, approvedCount: 0, rejectedCount: 0, pendingCount: 0, withHodCount: 0 },
@@ -119,10 +136,12 @@ export default function AdminDashboardPage() {
       if (isManual) setRefreshing(true);
       try {
         const headers = getAuthHeaders(token);
-        const [ovRes, facRes, stuRes] = await Promise.all([
+        const [ovRes, facRes, stuRes, polRes, domReqRes] = await Promise.all([
           fetch(apiUrl("/api/admin/overview"), { headers }),
           fetch(apiUrl("/api/admin/faculty"), { headers }),
           fetch(apiUrl("/api/admin/students"), { headers }),
+          fetch(apiUrl("/api/admin/domain-policy"), { headers }),
+          fetch(apiUrl("/api/admin/domain-requests"), { headers }),
         ]);
 
         if (ovRes.status === 401 || ovRes.status === 403) {
@@ -141,6 +160,18 @@ export default function AdminDashboardPage() {
           const data = await stuRes.json();
           setStudentsList(data.students || []);
         }
+        if (polRes.ok) {
+          const pol = await polRes.json();
+          setDomainPolicy(pol);
+          if (!policyDirty) {
+            setPolicyAllowAll(Boolean(pol.allowAll));
+            setPolicyDomains(Array.isArray(pol.allowedDomains) ? pol.allowedDomains : []);
+          }
+        }
+        if (domReqRes.ok) {
+          const data = await domReqRes.json();
+          setDomainRequests(data.requests || []);
+        }
       } catch (err) {
         console.error("Failed loading admin data", err);
         if (isManual) toast.error("Failed to refresh admin data");
@@ -149,7 +180,7 @@ export default function AdminDashboardPage() {
         setRefreshing(false);
       }
     },
-    [token, handleLogout]
+    [token, handleLogout, policyDirty]
   );
 
   const fetchRecords = useCallback(async () => {
@@ -222,6 +253,107 @@ export default function AdminDashboardPage() {
     }, 5000);
     return () => clearInterval(interval);
   }, [token, adminUser, fetchAll, fetchRecords]);
+
+  const handleAddDomain = (rawValue) => {
+    const source = rawValue !== undefined ? rawValue : domainInput;
+    const parts = source
+      .split(/[,;\s]+/)
+      .map((s) => s.trim().toLowerCase().replace(/^@+/, ""))
+      .filter(Boolean);
+
+    if (parts.length === 0) return;
+
+    const domainRegex = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+    const invalid = parts.filter((d) => !domainRegex.test(d));
+    if (invalid.length > 0) {
+      toast.error(`Invalid domain format: @${invalid[0]} (example: kdkce.edu.in)`);
+      return;
+    }
+
+    setPolicyDomains((prev) => {
+      const merged = [...prev];
+      parts.forEach((d) => {
+        if (!merged.includes(d)) merged.push(d);
+      });
+      return merged;
+    });
+    setPolicyDirty(true);
+    if (rawValue === undefined) setDomainInput("");
+  };
+
+  const handleRemoveDomain = (domainToRemove) => {
+    setPolicyDomains((prev) => prev.filter((d) => d !== domainToRemove));
+    setPolicyDirty(true);
+  };
+
+  const handleSaveDomainPolicy = async () => {
+    if (!token) return;
+    if (!policyAllowAll && policyDomains.length === 0) {
+      toast.error("Add at least one allowed email domain, or switch to Allow All Domains.");
+      return;
+    }
+
+    try {
+      setSavingPolicy(true);
+      const res = await fetch(apiUrl("/api/admin/domain-policy"), {
+        method: "PUT",
+        headers: getAuthHeaders(token, { "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          allowAll: policyAllowAll,
+          allowedDomains: policyDomains,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.message || "Failed to save domain policy");
+        return;
+      }
+      if (data.policy) {
+        setDomainPolicy(data.policy);
+        setPolicyAllowAll(Boolean(data.policy.allowAll));
+        setPolicyDomains(data.policy.allowedDomains || []);
+      }
+      setPolicyDirty(false);
+      toast.success(data.message || "Email domain policy saved");
+    } catch (err) {
+      console.error(err);
+      toast.error("Network error while saving domain policy");
+    } finally {
+      setSavingPolicy(false);
+    }
+  };
+
+  const handleVerifyDomainUser = async (userId, targetStatus) => {
+    if (!token) return;
+    try {
+      setDomainProcessingId(`${userId}-${targetStatus}`);
+      const note = (domainNoteInputs[userId] || "").trim();
+      const res = await fetch(apiUrl(`/api/admin/users/${userId}/verify`), {
+        method: "PATCH",
+        headers: getAuthHeaders(token, { "Content-Type": "application/json" }),
+        body: JSON.stringify({ status: targetStatus, note: note || null }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.message || "Failed to update verification status");
+        return;
+      }
+      if (targetStatus === "APPROVED") {
+        toast.success("Account & email domain verified — user notified by email");
+      } else if (targetStatus === "REJECTED") {
+        toast.error("Registration verification declined");
+      } else {
+        toast.info("Moved back to pending review");
+      }
+      setDomainNoteInputs((prev) => ({ ...prev, [userId]: "" }));
+      await fetchAll(false);
+    } catch (err) {
+      console.error(err);
+      toast.error("Network error while updating status");
+    } finally {
+      setDomainProcessingId(null);
+    }
+  };
 
   const handleVerify = async (facultyId, targetStatus) => {
     if (!token) return;
@@ -520,9 +652,10 @@ export default function AdminDashboardPage() {
         {/* Navigation Tabs + Toolbar */}
         <div className="space-y-4 animate-fade-up stagger-3">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-            <div className="grid grid-cols-2 sm:grid-cols-5 rounded-xl bg-gray-100 p-1 gap-1 border border-gray-200/70 w-full lg:w-auto">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 rounded-xl bg-gray-100 p-1 gap-1 border border-gray-200/70 w-full lg:w-auto">
               {[
                 { id: "pending", label: "Pending Queue", count: pendingFaculty.length },
+                { id: "domains", label: "Domains", count: overview.pendingDomainRequests ?? domainRequests.filter((d) => (d.verificationStatus || "APPROVED") === "PENDING").length },
                 { id: "verified", label: "Verified Faculty", count: verifiedFaculty.length },
                 { id: "rejected", label: "Rejected", count: rejectedFaculty.length },
                 { id: "students", label: "Students", count: studentsList.length },
@@ -532,7 +665,7 @@ export default function AdminDashboardPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`rounded-lg px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                  className={`rounded-lg px-3 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                     activeTab === tab.id
                       ? "bg-white text-blue-600 shadow-sm"
                       : "text-gray-600 hover:text-gray-900"
@@ -541,7 +674,7 @@ export default function AdminDashboardPage() {
                   <span>{tab.label}</span>
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                      tab.id === "pending" && tab.count > 0
+                      (tab.id === "pending" || tab.id === "domains") && tab.count > 0
                         ? "bg-yellow-100 text-yellow-700"
                         : activeTab === tab.id
                         ? "bg-blue-50 text-blue-600"
@@ -554,7 +687,7 @@ export default function AdminDashboardPage() {
               ))}
             </div>
 
-            {activeTab !== "records" && (
+            {activeTab !== "records" && activeTab !== "domains" && (
               <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
                 <div className="relative flex-1 sm:w-64">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
@@ -597,7 +730,7 @@ export default function AdminDashboardPage() {
           </div>
 
           {/* FACULTY VERIFICATION TABS */}
-          {activeTab !== "students" && activeTab !== "records" && (
+          {activeTab !== "students" && activeTab !== "records" && activeTab !== "domains" && (
             <div key={`tab-${activeTab}`} className="space-y-4 animate-tab-enter">
               {activeFacultyList.length === 0 ? (
                 <Card className="border-dashed border-2 border-gray-200 bg-white rounded-2xl">
@@ -1057,6 +1190,299 @@ export default function AdminDashboardPage() {
             </div>
           )}
 
+          {/* EMAIL DOMAIN POLICY & UNVERIFIED DOMAIN REQUESTS TAB */}
+          {activeTab === "domains" && (
+            <div key="tab-domains" className="space-y-6 animate-tab-enter">
+              {/* Policy Configuration Card */}
+              <Card className="rounded-2xl border border-gray-200 bg-white">
+                <CardHeader className="border-b border-gray-100 pb-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                      <CardTitle className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                        <Globe className="h-5 w-5 text-blue-600" />
+                        Allowed Email Domain Policy
+                      </CardTitle>
+                      <CardDescription className="text-xs mt-1">
+                        Choose whether anyone can register or restrict registration to specific email domains (e.g., @kdkce.edu.in, @gmail.com).
+                      </CardDescription>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className={
+                        domainPolicy.allowAll
+                          ? "border-green-200 bg-green-50 text-green-700 px-3 py-1"
+                          : "border-blue-200 bg-blue-50 text-blue-700 px-3 py-1"
+                      }
+                    >
+                      {domainPolicy.allowAll
+                        ? "All Domains Allowed"
+                        : `Restricted (${(domainPolicy.allowedDomains || []).length} domain${(domainPolicy.allowedDomains || []).length === 1 ? "" : "s"})`}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-6 space-y-5">
+                  <div className="max-w-md">
+                    <SegmentedControl
+                      fullWidth
+                      bordered
+                      tone="accent"
+                      label="Email Domain Policy Mode"
+                      value={policyAllowAll ? "all" : "restricted"}
+                      onValueChange={(mode) => {
+                        setPolicyAllowAll(mode === "all");
+                        setPolicyDirty(true);
+                      }}
+                      options={[
+                        { value: "all", label: "Allow All Domains" },
+                        { value: "restricted", label: "Specific Domains Only" },
+                      ]}
+                    />
+                  </div>
+
+                  {policyAllowAll ? (
+                    <div className="rounded-xl border border-green-200 bg-green-50/70 px-4 py-3 text-xs text-green-800">
+                      Registration is currently <strong>open to every email domain</strong>. Switch to <strong>Specific Domains Only</strong> to require verification for other domains.
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="flex flex-col sm:flex-row gap-2.5">
+                        <Input
+                          value={domainInput}
+                          onChange={(e) => setDomainInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              handleAddDomain();
+                            }
+                          }}
+                          placeholder="Enter domain (e.g., @kdkce.edu.in or gmail.com)"
+                          className="h-10 rounded-xl flex-1"
+                        />
+                        <Button
+                          type="button"
+                          onClick={() => handleAddDomain()}
+                          className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl h-10 px-4 text-xs font-semibold shrink-0"
+                        >
+                          <Plus className="mr-1.5 h-3.5 w-3.5" />
+                          Add Domain
+                        </Button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-medium text-gray-500">Quick add:</span>
+                        {["gmail.com", "kdkce.edu.in"].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => handleAddDomain(preset)}
+                            disabled={policyDomains.includes(preset)}
+                            className="rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-[11px] font-medium text-gray-700 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 disabled:opacity-45 disabled:cursor-not-allowed transition cursor-pointer"
+                          >
+                            + @{preset}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-4 min-h-[72px]">
+                        {policyDomains.length === 0 ? (
+                          <p className="text-xs text-gray-500">
+                            No allowed domains added yet. Add at least one domain above (or paste comma-separated domains).
+                          </p>
+                        ) : (
+                          <div className="flex flex-wrap gap-2">
+                            {policyDomains.map((domain) => (
+                              <span
+                                key={domain}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700"
+                              >
+                                @{domain}
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveDomain(domain)}
+                                  className="rounded-full p-0.5 hover:bg-blue-200/70 transition cursor-pointer"
+                                  aria-label={`Remove @${domain}`}
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-start gap-2.5 rounded-xl border border-yellow-200 bg-yellow-50/70 px-4 py-3 text-xs text-yellow-800">
+                        <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-yellow-600" />
+                        <span>
+                          Users registering with an email domain <strong>not listed above</strong> will be queued below for Admin review, emailed to contact the Admin or College Department, and shown a verification notice on their dashboard until approved.
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-gray-100">
+                    <span className="text-[11px] text-gray-500">
+                      {policyDirty
+                        ? "You have unsaved changes."
+                        : domainPolicy.updatedAt
+                        ? `Last updated ${formatDate(domainPolicy.updatedAt)}`
+                        : "Using default open policy."}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      loading={savingPolicy}
+                      onClick={handleSaveDomainPolicy}
+                      className="rounded-xl h-10 px-5 text-xs font-semibold"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      Save Policy
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Unverified Domain Requests Queue */}
+              <Card className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+                <CardHeader className="border-b border-gray-100 pb-4">
+                  <CardTitle className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                    <AlertTriangle className="h-5 w-5 text-yellow-600" />
+                    Unverified Domain Registration Requests
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Review accounts that registered with an email domain outside your allowed list.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="p-5">
+                  {domainRequests.length === 0 ? (
+                    <div className="py-10 text-center">
+                      <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-green-50 text-green-600 border border-green-100">
+                        <CheckCircle className="h-6 w-6" />
+                      </div>
+                      <p className="text-sm font-semibold text-gray-900">No Unverified Domain Requests</p>
+                      <p className="text-xs text-gray-500 mt-1">
+                        When someone registers from a restricted email domain, their request will appear here.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {domainRequests.map((reqUser) => {
+                        const status = reqUser.verificationStatus || "PENDING";
+                        const isApproving = domainProcessingId === `${reqUser.id}-APPROVED`;
+                        const isRejecting = domainProcessingId === `${reqUser.id}-REJECTED`;
+                        const isResetting = domainProcessingId === `${reqUser.id}-PENDING`;
+                        const roleLabel =
+                          reqUser.role === "CLASS_INCHARGE"
+                            ? "Class Incharge"
+                            : reqUser.role === "HOD"
+                            ? "HOD"
+                            : "Student";
+
+                        return (
+                          <div
+                            key={reqUser.id}
+                            className="rounded-xl border border-gray-200 bg-gray-50/40 p-4 space-y-3"
+                          >
+                            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-sm font-bold text-gray-900">
+                                    {reqUser.name || "Applicant"}
+                                  </span>
+                                  <Badge variant="outline" className="text-[11px] border-indigo-200 bg-indigo-50 text-indigo-700">
+                                    {roleLabel}
+                                  </Badge>
+                                  <Badge variant="outline" className="text-[11px] border-orange-200 bg-orange-50 text-orange-700 font-mono">
+                                    @{reqUser.emailDomain || "unknown"}
+                                  </Badge>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-600">
+                                  <span className="inline-flex items-center gap-1">
+                                    <Mail className="h-3.5 w-3.5 text-gray-400" />
+                                    {reqUser.email}
+                                  </span>
+                                  {reqUser.branch && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <Building className="h-3.5 w-3.5 text-gray-400" />
+                                      {reqUser.branch}
+                                      {reqUser.section ? ` (${reqUser.section})` : ""}
+                                    </span>
+                                  )}
+                                  <span className="inline-flex items-center gap-1">
+                                    <Calendar className="h-3.5 w-3.5 text-gray-400" />
+                                    {formatDate(reqUser.createdAt)}
+                                  </span>
+                                </div>
+                              </div>
+                              {getVerificationBadge(status)}
+                            </div>
+
+                            {reqUser.verificationNote && (
+                              <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700">
+                                <strong>Note:</strong> {reqUser.verificationNote}
+                              </div>
+                            )}
+
+                            <div className="flex flex-col md:flex-row md:items-center gap-2.5 pt-2 border-t border-gray-200/70">
+                              <input
+                                type="text"
+                                value={domainNoteInputs[reqUser.id] || ""}
+                                onChange={(e) =>
+                                  setDomainNoteInputs((prev) => ({
+                                    ...prev,
+                                    [reqUser.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="Optional admin remark (included in email)..."
+                                className="flex-1 h-9 px-3 rounded-xl border border-gray-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                              />
+                              <div className="flex flex-wrap gap-2 shrink-0">
+                                {status !== "APPROVED" && (
+                                  <Button
+                                    size="sm"
+                                    disabled={isApproving || isRejecting || isResetting}
+                                    onClick={() => handleVerifyDomainUser(reqUser.id, "APPROVED")}
+                                    className="bg-green-600 hover:bg-green-700 text-white rounded-xl h-9 px-4 text-xs font-semibold"
+                                  >
+                                    <Check className="mr-1.5 h-3.5 w-3.5" />
+                                    {isApproving ? "Approving..." : "Verify & Approve"}
+                                  </Button>
+                                )}
+                                {status !== "REJECTED" && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={isApproving || isRejecting || isResetting}
+                                    onClick={() => handleVerifyDomainUser(reqUser.id, "REJECTED")}
+                                    className="bg-red-50 text-red-600 hover:bg-red-100 border-red-200 rounded-xl h-9 px-4 text-xs font-semibold"
+                                  >
+                                    <XCircle className="mr-1.5 h-3.5 w-3.5" />
+                                    {isRejecting ? "Rejecting..." : "Reject"}
+                                  </Button>
+                                )}
+                                {status !== "PENDING" && (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={isApproving || isRejecting || isResetting}
+                                    onClick={() => handleVerifyDomainUser(reqUser.id, "PENDING")}
+                                    className="rounded-xl h-9 px-3 text-xs text-gray-600 hover:bg-gray-100"
+                                  >
+                                    <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+                                    Pending
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
           {/* STUDENTS DIRECTORY TAB */}
           {activeTab === "students" && (
             <div key="tab-students" className="animate-tab-enter">
@@ -1084,6 +1510,7 @@ export default function AdminDashboardPage() {
                             <th className="px-5 py-3.5">College ID / Roll</th>
                             <th className="px-5 py-3.5">Course & Year</th>
                             <th className="px-5 py-3.5">Branch & Section</th>
+                            <th className="px-5 py-3.5">Status</th>
                             <th className="px-5 py-3.5">Joined</th>
                           </tr>
                         </thead>
@@ -1109,6 +1536,18 @@ export default function AdminDashboardPage() {
                                 <div className="text-gray-500">
                                   {s.section ? `Section ${s.section}` : "-"}
                                 </div>
+                              </td>
+                              <td className="px-5 py-3.5 text-xs">
+                                {s.domainUnverified ? (
+                                  getVerificationBadge(s.verificationStatus)
+                                ) : (
+                                  <Badge
+                                    variant="outline"
+                                    className="border-green-200 bg-green-50 text-green-700 px-2.5 py-0.5"
+                                  >
+                                    Verified
+                                  </Badge>
+                                )}
                               </td>
                               <td className="px-5 py-3.5 text-xs text-gray-500">
                                 {formatDate(s.createdAt)}

@@ -14,6 +14,7 @@ public final class AdminDtos {
             long pendingFaculty,
             long verifiedFaculty,
             long rejectedFaculty,
+            long pendingDomainRequests,
             long totalRequests,
             long approvedDocuments
     ) {}

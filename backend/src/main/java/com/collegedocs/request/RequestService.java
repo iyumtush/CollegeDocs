@@ -64,6 +64,23 @@ public class RequestService {
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
 
+        if (Constants.Role.STUDENT.equals(user.getRole())) {
+            String verification = user.getVerificationStatus() != null
+                    ? user.getVerificationStatus()
+                    : Constants.VerificationStatus.APPROVED;
+            if (!Constants.VerificationStatus.APPROVED.equals(verification)) {
+                String domainLabel = user.getEmailDomain() != null && !user.getEmailDomain().isBlank()
+                        ? " (@" + user.getEmailDomain() + ")"
+                        : "";
+                if (user.isDomainUnverified()) {
+                    throw new ApiException(HttpStatus.FORBIDDEN,
+                            "Your email domain" + domainLabel + " is not verified. Please contact the Admin or College Department for registration verification before submitting requests.");
+                }
+                throw new ApiException(HttpStatus.FORBIDDEN,
+                        "Your account is pending Admin verification. Please contact the Admin or College Department.");
+            }
+        }
+
         if (isBlank(user.getBranch()) || isBlank(user.getSection())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "User branch or section not set");
         }

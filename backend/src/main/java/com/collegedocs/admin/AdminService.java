@@ -49,6 +49,8 @@ public class AdminService {
                 FACULTY_ROLES, Constants.VerificationStatus.APPROVED);
         long rejectedFaculty = userRepository.countByRoleInAndVerificationStatus(
                 FACULTY_ROLES, Constants.VerificationStatus.REJECTED);
+        long pendingDomainRequests = userRepository.countByDomainUnverifiedTrueAndVerificationStatus(
+                Constants.VerificationStatus.PENDING);
         long totalRequests = requestRepository.count();
         long approvedDocuments = requestRepository.countByStatus(Constants.Status.HOD_APPROVED);
 
@@ -58,6 +60,7 @@ public class AdminService {
                 pendingFaculty,
                 verifiedFaculty,
                 rejectedFaculty,
+                pendingDomainRequests,
                 totalRequests,
                 approvedDocuments
         );
@@ -78,6 +81,48 @@ public class AdminService {
         return userRepository.findByRoleOrderByCreatedAtDesc(Constants.Role.STUDENT).stream()
                 .map(AuthDtos.UserDto::fromEntity)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AuthDtos.UserDto> listDomainRequests() {
+        return userRepository.findByDomainUnverifiedTrueOrderByCreatedAtDesc().stream()
+                .sorted(Comparator.comparingInt(this::verificationPriority)
+                        .thenComparing(u -> u.getCreatedAt() != null ? u.getCreatedAt() : Instant.EPOCH,
+                                Comparator.reverseOrder()))
+                .map(AuthDtos.UserDto::fromEntity)
+                .toList();
+    }
+
+    @Transactional
+    public AuthDtos.UserDto verifyUser(String userId, AdminDtos.VerifyFacultyRequest req) {
+        String targetStatus = req.status() != null ? req.status().trim().toUpperCase() : "";
+        if (!Constants.VerificationStatus.APPROVED.equals(targetStatus)
+                && !Constants.VerificationStatus.REJECTED.equals(targetStatus)
+                && !Constants.VerificationStatus.PENDING.equals(targetStatus)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Status must be APPROVED, REJECTED, or PENDING");
+        }
+
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User account not found"));
+
+        if (Constants.Role.ADMIN.equals(user.getRole())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot modify verification status of an Admin account");
+        }
+
+        user.setVerificationStatus(targetStatus);
+        user.setVerifiedAt(Constants.VerificationStatus.PENDING.equals(targetStatus) ? null : Instant.now());
+        user.setVerificationNote(req.note() != null && !req.note().isBlank() ? req.note().trim() : null);
+
+        UserEntity saved = userRepository.save(user);
+
+        if (FACULTY_ROLES.contains(saved.getRole()) && !saved.isDomainUnverified()) {
+            sendVerificationNotification(saved, targetStatus);
+        } else {
+            sendDomainVerificationNotification(saved, targetStatus);
+        }
+
+        return AuthDtos.UserDto.fromEntity(saved);
     }
 
     @Transactional
@@ -106,6 +151,65 @@ public class AdminService {
         sendVerificationNotification(saved, targetStatus);
 
         return AuthDtos.UserDto.fromEntity(saved);
+    }
+
+    private void sendDomainVerificationNotification(UserEntity user, String targetStatus) {
+        String roleLabel = switch (user.getRole() != null ? user.getRole() : "") {
+            case Constants.Role.CLASS_INCHARGE -> "Class Incharge";
+            case Constants.Role.HOD -> "HOD";
+            default -> "Student";
+        };
+        String name = user.getName() != null ? user.getName() : "User";
+        String domainLabel = user.getEmailDomain() != null && !user.getEmailDomain().isBlank()
+                ? "@" + user.getEmailDomain()
+                : user.getEmail();
+        String remarkLine = user.getVerificationNote() != null
+                ? "\nAdmin Remark: " + user.getVerificationNote() + "\n"
+                : "";
+
+        try {
+            if (Constants.VerificationStatus.APPROVED.equals(targetStatus)) {
+                emailService.sendEmail(
+                        user.getEmail(),
+                        "Account & Email Domain Verified - CollegeDocs",
+                        """
+                        Account Verified & Unlocked
+
+                        Dear %s,
+
+                        Good news! The CollegeDocs Administrator has verified your registration (%s) and email domain (%s).
+
+                        Your %s account is now active. You can log in and access all CollegeDocs features immediately.
+                        %s
+                        Regards,
+                        CollegeDocs Admin Team""".formatted(
+                                name, user.getEmail(), domainLabel, roleLabel, remarkLine
+                        ),
+                        name
+                );
+            } else if (Constants.VerificationStatus.REJECTED.equals(targetStatus)) {
+                emailService.sendEmail(
+                        user.getEmail(),
+                        "Registration Verification Declined - CollegeDocs",
+                        """
+                        Registration Verification Declined
+
+                        Dear %s,
+
+                        Your CollegeDocs registration request using email domain (%s) could not be approved by the Administrator.
+                        %s
+                        Please contact the Admin or your College Department for login and registration verification, or submit a request via CollegeDocs Support.
+
+                        Regards,
+                        CollegeDocs Admin Team""".formatted(
+                                name, domainLabel, remarkLine
+                        ),
+                        name
+                );
+            }
+        } catch (Exception e) {
+            log.error("Failed sending domain verification email to {}", user.getEmail(), e);
+        }
     }
 
     private void sendVerificationNotification(UserEntity faculty, String targetStatus) {
