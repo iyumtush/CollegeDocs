@@ -1,0 +1,251 @@
+/* Ported from Arc UI (https://uiarc.dev/r/button.json).
+ * Wrapped in @layer components so Tailwind utility classes (bg-blue-600, rounded-xl, etc.) cleanly override defaults.
+ * Press scale is driven by Motion (whileTap) alone, so transform never gets a CSS transition here. */
+@layer components {
+  .button {
+    position: relative;
+    display: inline-flex;
+    min-height: var(--control-height-md, 2.375rem);
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control, 0.5rem);
+    padding: 0 var(--space-4, 1rem);
+    font: inherit;
+    font-size: var(--text-sm, 0.875rem);
+    font-weight: 500;
+    line-height: var(--leading-body, 1.45);
+    letter-spacing: 0;
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    --btn-step: black;
+    --btn-step-amount: 9%;
+    transition:
+      color var(--duration-fast, 140ms) var(--ease-standard, cubic-bezier(.22, 1, .36, 1)),
+      background var(--duration-fast, 140ms) var(--ease-standard, cubic-bezier(.22, 1, .36, 1)),
+      border-color var(--duration-fast, 140ms) var(--ease-standard, cubic-bezier(.22, 1, .36, 1)),
+      opacity var(--duration-fast, 140ms) var(--ease-standard, cubic-bezier(.22, 1, .36, 1)),
+      box-shadow var(--duration-fast, 140ms) var(--ease-standard, cubic-bezier(.22, 1, .36, 1));
+  }
+
+  :global(:is(:root[data-theme="dark"], :root.dark)) .button {
+    --btn-step: white;
+    --btn-step-amount: 8%;
+  }
+
+  .button:disabled {
+    cursor: not-allowed;
+    opacity: 0.52;
+  }
+
+  .button[aria-busy="true"] {
+    cursor: progress;
+  }
+
+  /* Anchors of floating layers never scale: avoids measuring a shrunken trigger. */
+  .button:is([aria-haspopup]:not([aria-haspopup="false"]), [data-state], [role="combobox"]) {
+    transform: none !important;
+  }
+
+  /* The slot's width follows the incoming label on a spring. */
+  .labelSlot {
+    position: relative;
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: center;
+    transition: opacity var(--duration-fast, 140ms) var(--ease-standard, cubic-bezier(.22, 1, .36, 1));
+  }
+
+  .labelSlot[data-morphing] {
+    clip-path: inset(-50% calc(var(--space-3, 0.75rem) * -1));
+  }
+
+  .labelContent {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .labelPhase {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  /* Compatibility mode for existing buttons that already supply mr-* spacing on icons. */
+  .button[data-arc-compat="true"] .labelPhase {
+    gap: 0;
+  }
+
+  .labelPhase svg {
+    flex: none;
+  }
+
+  .primary {
+    color: var(--accent-foreground, #ffffff);
+    background: var(--accent, #2563eb);
+    border-color: var(--accent, #2563eb);
+  }
+
+  .secondary {
+    color: var(--foreground, #111827);
+    background: var(--surface, #ffffff);
+    border-color: color-mix(in oklab, var(--border, #e5e7eb) 80%, var(--surface, #ffffff));
+  }
+
+  .ghost {
+    color: var(--text-secondary, #4b5563);
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .danger {
+    color: var(--danger, #dc2626);
+    background: var(--surface, #ffffff);
+    border-color: color-mix(in oklab, var(--border, #e5e7eb) 80%, var(--surface, #ffffff));
+  }
+
+  .secondary:disabled,
+  .danger:disabled {
+    opacity: 1;
+    color: var(--text-muted, #9ca3af);
+    background: var(--surface-muted, #f3f4f6);
+    border-color: var(--border, #e5e7eb);
+  }
+
+  .danger:disabled {
+    color: color-mix(in oklab, var(--danger, #dc2626) 55%, var(--surface-muted, #f3f4f6));
+  }
+
+  .ghost:disabled {
+    opacity: 1;
+    color: var(--text-muted, #9ca3af);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .primary:hover:not(:disabled) {
+      opacity: 1;
+      box-shadow: none;
+      --btn-hover: color-mix(in oklab, var(--accent, #2563eb) calc(100% - var(--btn-step-amount)), var(--btn-step));
+      background: var(--btn-hover);
+      border-color: var(--btn-hover);
+    }
+
+    .secondary:hover:not(:disabled),
+    .danger:hover:not(:disabled) {
+      box-shadow: none;
+      background: color-mix(in oklab, var(--surface, #ffffff) calc(100% - var(--btn-step-amount) / 2), var(--btn-step));
+      border-color: color-mix(in oklab, var(--border, #e5e7eb) calc(100% - var(--btn-step-amount)), var(--btn-step));
+    }
+
+    .ghost:hover:not(:disabled) {
+      color: var(--foreground, #111827);
+      background: color-mix(in oklab, var(--surface, #ffffff) calc(100% - var(--btn-step-amount) / 2), var(--btn-step));
+    }
+  }
+
+  .primary:active:not(:disabled) {
+    opacity: 0.88;
+  }
+
+  .secondary:active:not(:disabled),
+  .ghost:active:not(:disabled) {
+    color: var(--foreground, #111827);
+    background: var(--surface-muted, #f3f4f6);
+  }
+
+  .danger:active:not(:disabled) {
+    border-color: var(--danger, #dc2626);
+    background: var(--surface-muted, #f3f4f6);
+  }
+
+  .sm {
+    --button-size: var(--control-height-sm, 2rem);
+    min-height: var(--button-size);
+    border-radius: calc(var(--radius-control, 0.5rem) - 1px);
+    padding-inline: 12px;
+    font-size: var(--text-sm, 0.8125rem);
+  }
+
+  .md {
+    --button-size: var(--control-height-md, 2.375rem);
+    min-height: var(--button-size);
+  }
+
+  .lg {
+    --button-size: var(--control-height-lg, 2.625rem);
+    min-height: var(--button-size);
+    border-radius: var(--radius-control, 0.5rem);
+    padding-inline: 18px;
+    font-size: var(--text-sm, 0.875rem);
+  }
+
+  .iconOnly {
+    flex: none;
+    width: var(--button-size);
+    height: var(--button-size);
+    padding: 0;
+  }
+
+  .loader {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    display: grid;
+    width: var(--space-4, 1rem);
+    height: var(--space-4, 1rem);
+    margin: calc(var(--space-4, 1rem) / -2);
+  }
+
+  .spinner {
+    border: 1.5px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: arcSpin 0.7s linear infinite;
+  }
+
+  .loadingLabel {
+    opacity: 0;
+  }
+
+  @keyframes arcSpin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (pointer: coarse) {
+    .button.iconOnly {
+      --button-size: 44px;
+    }
+
+    .button::after {
+      content: "";
+      position: absolute;
+      inset: min(0px, (100% - 44px) / 2);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .button {
+      transition: none;
+    }
+
+    .labelSlot {
+      transition: none;
+    }
+
+    .spinner {
+      animation-duration: 0.01ms;
+      animation-iteration-count: 1;
+    }
+  }
+}

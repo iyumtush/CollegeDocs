@@ -5,6 +5,31 @@
   --background: #ffffff;
   --foreground: #111827;
   --border: #e5e7eb;
+
+  /* Arc UI tokens (scoped to avoid altering existing CollegeDocs palette) */
+  --surface: #ffffff;
+  --surface-muted: #f3f4f6;
+  --text-secondary: #4b5563;
+  --text-muted: #9ca3af;
+  --accent: #2563eb;
+  --accent-strong: #1d4ed8;
+  --accent-foreground: #ffffff;
+  --danger: #dc2626;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.125rem;
+  --radius-control: 0.5rem;
+  --control-height-sm: 2rem;
+  --control-height-md: 2.5rem;
+  --control-height-lg: 2.75rem;
+  --text-sm: 0.875rem;
+  --leading-body: 1.45;
+  --duration-instant: 80ms;
+  --duration-fast: 140ms;
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --press-scale: 0.97;
+  --press-scale-icon: 0.96;
 }
 
 @layer base {
@@ -345,6 +370,14 @@ html.dark {
   --background: #070b14;
   --foreground: #f1f5f9;
   --border: #1e293b;
+  --surface: #0f172a;
+  --surface-muted: #162238;
+  --text-secondary: #cbd5e1;
+  --text-muted: #64748b;
+  --accent: #3b82f6;
+  --accent-strong: #60a5fa;
+  --accent-foreground: #ffffff;
+  --danger: #f87171;
 }
 
 html.dark body {
