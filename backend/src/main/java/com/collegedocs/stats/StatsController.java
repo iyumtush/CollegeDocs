@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -23,6 +24,15 @@ public class StatsController {
     @GetMapping("/")
     public String health() {
         return "CollegeDocs Java Spring Boot Backend Running";
+    }
+
+    @GetMapping("/api/health")
+    public ResponseEntity<Map<String, String>> apiHealth() {
+        return ResponseEntity.ok(Map.of(
+                "status", "ok",
+                "service", "collegedocs-backend",
+                "timestamp", Instant.now().toString()
+        ));
     }
 
     @GetMapping("/api/stats")

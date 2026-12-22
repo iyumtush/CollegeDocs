@@ -1,0 +1,19 @@
+name: Keep Render Backend Awake
+
+on:
+  schedule:
+    # Ping every 10 minutes to prevent Render free tier 15-minute idle spin-down
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping Render health endpoint
+        run: |
+          echo "Pinging https://collegedocs.onrender.com/api/health..."
+          curl -fsS --retry 2 --retry-delay 10 --max-time 60 https://collegedocs.onrender.com/api/health
+          echo ""
+          echo "Ping completed."
