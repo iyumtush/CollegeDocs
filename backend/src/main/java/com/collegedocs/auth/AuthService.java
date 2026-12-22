@@ -21,7 +21,10 @@ public class AuthService {
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    private static final int MAX_REGISTRATION_OTP_ATTEMPTS = 5;
+
     private final UserRepository userRepository;
+    private final PendingRegistrationRepository pendingRegistrationRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final BrevoEmailService emailService;
@@ -29,12 +32,14 @@ public class AuthService {
 
     public AuthService(
             UserRepository userRepository,
+            PendingRegistrationRepository pendingRegistrationRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
             BrevoEmailService emailService,
             EmailDomainPolicyService domainPolicyService
     ) {
         this.userRepository = userRepository;
+        this.pendingRegistrationRepository = pendingRegistrationRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.emailService = emailService;
@@ -42,14 +47,115 @@ public class AuthService {
     }
 
     @Transactional
-    public AuthDtos.UserDto register(AuthDtos.RegisterRequest req) {
-        String cleanEmail = req.email().trim();
+    public void sendRegistrationOtp(AuthDtos.RegisterRequest req) {
+        String cleanEmail = req.email().trim().toLowerCase();
 
-        if (userRepository.findByEmail(cleanEmail).isPresent()) {
+        // Purge expired unverified registrations opportunistically
+        pendingRegistrationRepository.deleteByExpiresAtBefore(Instant.now());
+
+        if (userRepository.findByEmail(cleanEmail).isPresent()
+                || userRepository.findByEmail(req.email().trim()).isPresent()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "User already exists");
         }
 
         String role = req.role() != null && !req.role().isBlank() ? req.role() : Constants.Role.STUDENT;
+        if (Constants.Role.ADMIN.equals(role)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot self-register as Admin");
+        }
+
+        String otp = generateSixDigitOtp();
+
+        PendingRegistrationEntity pending = new PendingRegistrationEntity();
+        pending.setEmail(cleanEmail);
+        pending.setName(req.name() != null ? req.name().trim() : null);
+        pending.setPasswordHash(passwordEncoder.encode(req.password()));
+        pending.setRole(role);
+        pending.setBranch(blankToNull(req.branch()));
+        pending.setSection(blankToNull(req.section()));
+        pending.setCollegeId(blankToNull(req.collegeId()));
+        pending.setRollNumber(blankToNull(req.rollNumber()));
+        pending.setEmployeeId(blankToNull(req.employeeId()));
+        pending.setCourse(blankToNull(req.course()));
+        pending.setYearOfStudy(blankToNull(req.yearOfStudy()));
+        pending.setOtp(otp);
+        pending.setExpiresAt(Instant.now().plus(10, ChronoUnit.MINUTES));
+        pending.setAttempts(0);
+        pending.setCreatedAt(Instant.now());
+
+        pendingRegistrationRepository.save(pending);
+
+        // Send verification OTP — if email delivery fails, transaction rolls back so no stale row remains
+        emailService.sendEmail(
+                cleanEmail,
+                "Verify Your Email - Registration OTP",
+                """
+                Verify Your Email Address
+
+                Dear %s,
+
+                Someone is trying to register a CollegeDocs account using this email address (%s).
+
+                Your email verification OTP is: %s
+
+                This code expires in 10 minutes. Enter this code on the registration screen to confirm that this email belongs to you and complete your registration.
+
+                If you did not request this registration, you can safely ignore this email — no account will be created.
+
+                Regards,
+                CollegeDocs Team""".formatted(
+                        pending.getName() != null && !pending.getName().isBlank() ? pending.getName() : "User",
+                        cleanEmail,
+                        otp
+                ),
+                pending.getName() != null && !pending.getName().isBlank() ? pending.getName() : "User"
+        );
+    }
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public AuthDtos.UserDto verifyRegistrationOtp(AuthDtos.VerifyRegistrationOtpRequest req) {
+        String cleanEmail = req.email().trim().toLowerCase();
+        String submittedOtp = req.otp().trim();
+
+        pendingRegistrationRepository.deleteByExpiresAtBefore(Instant.now());
+
+        PendingRegistrationEntity pending = pendingRegistrationRepository.findById(cleanEmail)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
+                        "No pending verification found or code expired. Please submit the registration form again."));
+
+        if (Instant.now().isAfter(pending.getExpiresAt())) {
+            pendingRegistrationRepository.delete(pending);
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Verification code expired. Please submit the registration form again.");
+        }
+
+        if (!pending.getOtp().equals(submittedOtp)) {
+            int nextAttempts = pending.getAttempts() + 1;
+            if (nextAttempts >= MAX_REGISTRATION_OTP_ATTEMPTS) {
+                pendingRegistrationRepository.delete(pending);
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "Too many invalid attempts. Please restart registration to receive a new code.");
+            }
+            pending.setAttempts(nextAttempts);
+            pendingRegistrationRepository.save(pending);
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Invalid verification code (" + (MAX_REGISTRATION_OTP_ATTEMPTS - nextAttempts) + " attempts left).");
+        }
+
+        if (userRepository.findByEmail(cleanEmail).isPresent()) {
+            pendingRegistrationRepository.delete(pending);
+            throw new ApiException(HttpStatus.BAD_REQUEST, "User already exists");
+        }
+
+        AuthDtos.UserDto saved = finalizeVerifiedRegistration(pending);
+        pendingRegistrationRepository.delete(pending);
+        return saved;
+    }
+
+    private AuthDtos.UserDto finalizeVerifiedRegistration(PendingRegistrationEntity pending) {
+        String cleanEmail = pending.getEmail();
+        String role = pending.getRole() != null && !pending.getRole().isBlank()
+                ? pending.getRole()
+                : Constants.Role.STUDENT;
         String emailDomain = domainPolicyService.extractDomain(cleanEmail);
         boolean domainAllowed = domainPolicyService.isEmailAllowed(cleanEmail);
         boolean isFacultyRole = Constants.Role.CLASS_INCHARGE.equals(role)
@@ -57,17 +163,17 @@ public class AuthService {
         boolean requiresAdminVerification = isFacultyRole || !domainAllowed;
 
         UserEntity user = new UserEntity();
-        user.setName(req.name());
+        user.setName(pending.getName());
         user.setEmail(cleanEmail);
-        user.setPasswordHash(passwordEncoder.encode(req.password()));
+        user.setPasswordHash(pending.getPasswordHash());
         user.setRole(role);
-        user.setBranch(blankToNull(req.branch()));
-        user.setSection(blankToNull(req.section()));
-        user.setCollegeId(blankToNull(req.collegeId()));
-        user.setRollNumber(blankToNull(req.rollNumber()));
-        user.setEmployeeId(blankToNull(req.employeeId()));
-        user.setCourse(blankToNull(req.course()));
-        user.setYearOfStudy(blankToNull(req.yearOfStudy()));
+        user.setBranch(pending.getBranch());
+        user.setSection(pending.getSection());
+        user.setCollegeId(pending.getCollegeId());
+        user.setRollNumber(pending.getRollNumber());
+        user.setEmployeeId(pending.getEmployeeId());
+        user.setCourse(pending.getCourse());
+        user.setYearOfStudy(pending.getYearOfStudy());
         user.setEmailDomain(emailDomain);
         user.setDomainUnverified(!domainAllowed);
         user.setVerificationStatus(requiresAdminVerification
@@ -81,6 +187,20 @@ public class AuthService {
         }
 
         UserEntity saved = userRepository.save(user);
+        sendPostRegistrationEmails(saved, domainAllowed, isFacultyRole);
+        return AuthDtos.UserDto.fromEntity(saved);
+    }
+
+    @Transactional
+    public AuthDtos.UserDto register(AuthDtos.RegisterRequest req) {
+        throw new ApiException(HttpStatus.BAD_REQUEST,
+                "Email ownership verification is required before registration. Please request a verification OTP first.");
+    }
+
+    private void sendPostRegistrationEmails(UserEntity saved, boolean domainAllowed, boolean isFacultyRole) {
+        String cleanEmail = saved.getEmail();
+        String role = saved.getRole();
+        String emailDomain = saved.getEmailDomain();
 
         if (!domainAllowed) {
             String roleLabel = switch (role) {
@@ -251,8 +371,6 @@ public class AuthService {
                 log.error("Welcome email failed for {}, user still created", cleanEmail, e);
             }
         }
-
-        return AuthDtos.UserDto.fromEntity(saved);
     }
 
     @Transactional(readOnly = true)

@@ -18,21 +18,42 @@ public class AuthController {
         this.authService = authService;
     }
 
-    @PostMapping("/register")
-    public ResponseEntity<Map<String, Object>> register(@Valid @RequestBody AuthDtos.RegisterRequest request) {
-        AuthDtos.UserDto user = authService.register(request);
+    @PostMapping("/register/send-otp")
+    public ResponseEntity<Map<String, Object>> sendRegistrationOtp(@Valid @RequestBody AuthDtos.RegisterRequest request) {
+        authService.sendRegistrationOtp(request);
+        return ResponseEntity.ok(Map.of(
+                "message", "Verification code sent to " + request.email().trim()
+                        + ". Enter the 6-digit code to verify your email and complete registration."
+        ));
+    }
+
+    @PostMapping("/register/verify-otp")
+    public ResponseEntity<Map<String, Object>> verifyRegistrationOtp(
+            @Valid @RequestBody AuthDtos.VerifyRegistrationOtpRequest request
+    ) {
+        AuthDtos.UserDto user = authService.verifyRegistrationOtp(request);
         String msg;
         if (user.domainUnverified()) {
             String domainLabel = user.emailDomain() != null ? "@" + user.emailDomain() : "your email domain";
-            msg = "Your email domain (" + domainLabel + ") is not verified. Your request has been sent to the Admin Panel. Please contact the Admin or College Department for login and registration verification.";
+            msg = "Email verified! Your email domain (" + domainLabel + ") is not on the verified list, so your request has been sent to the Admin Panel. Please contact the Admin or College Department for login and registration verification.";
         } else if ("PENDING".equals(user.verificationStatus())) {
-            msg = "Registration submitted! Your account is pending Admin verification.";
+            msg = "Email verified! Your faculty account has been sent to the Admin Panel for verification. You will be notified by email once approved.";
         } else {
-            msg = "Registration successful";
+            msg = "Email verified and registration successful! You can now log in.";
         }
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
                 "message", msg,
                 "domainUnverified", user.domainUnverified(),
+                "verificationStatus", user.verificationStatus(),
+                "user", user
+        ));
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<Map<String, Object>> register(@Valid @RequestBody AuthDtos.RegisterRequest request) {
+        AuthDtos.UserDto user = authService.register(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
+                "message", "Registration successful",
                 "user", user
         ));
     }

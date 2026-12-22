@@ -85,6 +85,25 @@ public class DataSourceConfig {
                     VALUES (1, TRUE, '')
                     ON CONFLICT ("id") DO NOTHING
                     """);
+            stmt.execute("""
+                    CREATE TABLE IF NOT EXISTS "PendingRegistration" (
+                        "email" TEXT PRIMARY KEY,
+                        "name" TEXT,
+                        "passwordHash" TEXT NOT NULL,
+                        "role" TEXT NOT NULL,
+                        "branch" TEXT,
+                        "section" TEXT,
+                        "collegeId" TEXT,
+                        "rollNumber" TEXT,
+                        "employeeId" TEXT,
+                        "course" TEXT,
+                        "yearOfStudy" TEXT,
+                        "otp" TEXT NOT NULL,
+                        "expiresAt" TIMESTAMP(3) NOT NULL,
+                        "attempts" INTEGER NOT NULL DEFAULT 0,
+                        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                    """);
         } catch (Exception e) {
             throw new IllegalStateException("Failed ensuring faculty verification columns on User table", e);
         }

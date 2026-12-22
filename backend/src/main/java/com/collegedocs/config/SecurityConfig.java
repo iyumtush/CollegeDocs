@@ -50,6 +50,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/", "/api/health", "/api/stats", "/api/domain-policy").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/auth/register",
+                                "/api/auth/register/send-otp",
+                                "/api/auth/register/verify-otp",
                                 "/api/auth/login",
                                 "/api/auth/send-otp",
                                 "/api/auth/verify-otp",

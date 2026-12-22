@@ -71,6 +71,13 @@ export default function HomePage() {
   const [section, setSection] = useState("");
   const [domainPolicy, setDomainPolicy] = useState({ allowAll: true, allowedDomains: [] });
   const [domainNotice, setDomainNotice] = useState(null);
+  const [registerInfoNotice, setRegisterInfoNotice] = useState(null);
+  const [registerOtpStep, setRegisterOtpStep] = useState(false);
+  const [registerOtp, setRegisterOtp] = useState("");
+  const [registerPendingEmail, setRegisterPendingEmail] = useState("");
+  const [registerPayload, setRegisterPayload] = useState(null);
+  const [registerResendTimer, setRegisterResendTimer] = useState(0);
+  const [registerVerifying, setRegisterVerifying] = useState(false);
 
   // Password visibility
   const [showLoginPassword, setShowLoginPassword] = useState(false);
@@ -106,6 +113,14 @@ export default function HomePage() {
     setNewPassword("");
   };
 
+  const resetRegisterOtpState = () => {
+    setRegisterOtpStep(false);
+    setRegisterOtp("");
+    setRegisterPendingEmail("");
+    setRegisterPayload(null);
+    setRegisterResendTimer(0);
+  };
+
   const handleTabChange = (nextTab) => {
     setLoginType(nextTab);
     setAuthMethod("password");
@@ -114,6 +129,7 @@ export default function HomePage() {
     setRoleError("");
     resetLoginOtpState();
     resetForgotState();
+    resetRegisterOtpState();
   };
 
   const handleAuthMethodChange = (method) => {
@@ -171,6 +187,12 @@ export default function HomePage() {
     };
     loadDomainPolicy();
   }, []);
+
+  useEffect(() => {
+    if (registerResendTimer <= 0) return;
+    const interval = setInterval(() => setRegisterResendTimer((prev) => prev - 1), 1000);
+    return () => clearInterval(interval);
+  }, [registerResendTimer]);
 
   useEffect(() => {
     if (resendTimer <= 0) {
@@ -408,11 +430,14 @@ export default function HomePage() {
     e.preventDefault();
     if (loading) return;
     setLoading(true);
+    setDomainNotice(null);
+    setRegisterInfoNotice(null);
 
     const form = e.currentTarget;
     const formData = new FormData(form);
     const selectedCourse = formData.get("course");
     const selectedBranch = formData.get("branch");
+    const emailVal = String(formData.get("email") || "").trim();
 
     if ((selectedCourse === "B.Tech" || selectedCourse === "M.Tech") && !selectedBranch) {
       toast.warning("Please select a branch");
@@ -420,53 +445,129 @@ export default function HomePage() {
       return;
     }
 
+    const payload = {
+      name: String(formData.get("name") || "").trim(),
+      email: emailVal,
+      password: String(formData.get("password") || ""),
+      role: registerRole,
+      branch: selectedBranch,
+      section: formData.get("section"),
+      collegeId: formData.get("collegeId"),
+      rollNumber: formData.get("rollNumber"),
+      employeeId: formData.get("employeeId"),
+      course: selectedCourse,
+      yearOfStudy: formData.get("yearOfStudy"),
+    };
+
     try {
-      const res = await fetch(apiUrl("/api/auth/register"), {
+      const res = await fetch(apiUrl("/api/auth/register/send-otp"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: formData.get("name"),
-          email: formData.get("email"),
-          password: formData.get("password"),
-          role: registerRole,
-          branch: selectedBranch,
-          section: formData.get("section"),
-          collegeId: formData.get("collegeId"),
-          rollNumber: formData.get("rollNumber"),
-          employeeId: formData.get("employeeId"),
-          course: selectedCourse,
-          yearOfStudy: formData.get("yearOfStudy"),
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(data.message || "Registration failed");
+        toast.error(data.message || "Failed to send verification email");
         return;
       }
 
-      if (data.domainUnverified) {
-        setDomainNotice(
-          data.message ||
-            "Your email domain is not verified. Your request has been sent to the Admin Panel. Please contact the Admin or College Department for login and registration verification."
-        );
-        toast.warning(
-          "Registration sent to Admin — please contact Admin or your department for verification."
-        );
-      } else {
-        setDomainNotice(null);
-        toast.success(data.message || "Registration successful");
-      }
-      form.reset();
-      setRegisterEmail("");
-      setCourse("");
-      setBranch("");
-      setSection("");
+      setRegisterPayload(payload);
+      setRegisterPendingEmail(emailVal);
+      setRegisterOtp("");
+      setRegisterOtpStep(true);
+      setRegisterResendTimer(30);
+      toast.success(data.message || "Verification code sent to your email!");
     } catch (err) {
       console.error(err);
       toast.error("Network error");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleResendRegistrationOtp = async () => {
+    if (!registerPayload || registerResendTimer > 0 || loading) return;
+    setLoading(true);
+    try {
+      const res = await fetch(apiUrl("/api/auth/register/send-otp"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(registerPayload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.message || "Failed to resend verification code");
+        return;
+      }
+      setRegisterResendTimer(30);
+      toast.success("A new verification code has been sent to your email");
+    } catch {
+      toast.error("Network error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyRegistrationOtp = async (e) => {
+    e.preventDefault();
+    if (registerVerifying) return;
+    const cleanCode = registerOtp.trim();
+    if (!/^\d{6}$/.test(cleanCode)) {
+      toast.error("Please enter the 6-digit verification code sent to your email");
+      return;
+    }
+
+    setRegisterVerifying(true);
+    try {
+      const res = await fetch(apiUrl("/api/auth/register/verify-otp"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: registerPendingEmail,
+          otp: cleanCode,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.message || "Invalid verification code");
+        return;
+      }
+
+      const verifiedEmail = registerPendingEmail;
+      resetRegisterOtpState();
+      setRegisterEmail("");
+      setCourse("");
+      setBranch("");
+      setSection("");
+
+      if (data.domainUnverified) {
+        setDomainNotice(
+          data.message ||
+            "Email verified! Your email domain is not verified. Your request has been sent to the Admin Panel — please contact the Admin or College Department for verification."
+        );
+        setRegisterInfoNotice(null);
+        toast.warning("Email verified & sent to Admin for domain verification.");
+      } else if (data.verificationStatus === "PENDING") {
+        setRegisterInfoNotice(
+          data.message ||
+            "Email verified! Your account has been submitted to the Admin Panel for verification. You will be notified by email once approved."
+        );
+        setDomainNotice(null);
+        toast.success("Email verified! Submitted for Admin verification.");
+      } else {
+        setDomainNotice(null);
+        setRegisterInfoNotice(null);
+        setStudentEmail(verifiedEmail);
+        setLoginType("student");
+        setAuthMethod("password");
+        toast.success(data.message || "Email verified and registration successful!");
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("Network error");
+    } finally {
+      setRegisterVerifying(false);
     }
   };
 
@@ -1236,11 +1337,94 @@ export default function HomePage() {
 
                     {/* Register */}
                     {loginType === "register" && (
+                      registerOtpStep ? (
+                        <form
+                          key="tab-register-otp"
+                          onSubmit={handleVerifyRegistrationOtp}
+                          className="space-y-4 animate-tab-enter"
+                        >
+                          <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 space-y-1.5">
+                            <div className="flex items-center gap-2 text-sm font-semibold text-blue-800">
+                              <Mail className="h-4 w-4 shrink-0" />
+                              Verify Your Email Address
+                            </div>
+                            <p className="text-xs leading-relaxed text-blue-700">
+                              We sent a 6-digit verification code to{" "}
+                              <strong className="break-all">{registerPendingEmail}</strong>.
+                              Enter it below to confirm this email belongs to you. Your account
+                              is only saved to our database after verification.
+                            </p>
+                          </div>
+
+                          <div className="space-y-2">
+                            <Label htmlFor="register-otp">Verification Code (OTP)</Label>
+                            <Input
+                              id="register-otp"
+                              inputMode="numeric"
+                              maxLength={6}
+                              autoComplete="one-time-code"
+                              value={registerOtp}
+                              onChange={(e) =>
+                                setRegisterOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                              }
+                              placeholder="Enter 6-digit code"
+                              className="h-12 text-center text-lg font-mono font-semibold tracking-[0.4em]"
+                              required
+                              autoFocus
+                            />
+                            <p className="text-[11px] text-gray-500">
+                              Code expires in 10 minutes. Check Spam/Junk if you don&apos;t see it.
+                            </p>
+                          </div>
+
+                          <Button
+                            type="submit"
+                            loading={registerVerifying}
+                            className="w-full h-11 bg-green-600 hover:bg-green-700 text-white"
+                          >
+                            Verify Email &amp; Complete Registration
+                          </Button>
+
+                          <div className="flex gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={registerResendTimer > 0 || loading}
+                              onClick={handleResendRegistrationOtp}
+                              className="flex-1 h-9 text-xs"
+                            >
+                              {registerResendTimer > 0
+                                ? `Resend in ${registerResendTimer}s`
+                                : loading
+                                ? "Sending..."
+                                : "Resend Code"}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              onClick={resetRegisterOtpState}
+                              className="h-9 text-xs text-gray-600"
+                            >
+                              <ArrowLeft className="mr-1 h-3.5 w-3.5" />
+                              Edit Details
+                            </Button>
+                          </div>
+                        </form>
+                      ) : (
                       <form
                         key="tab-register"
                         onSubmit={handleRegister}
                         className="space-y-4 animate-tab-enter"
                       >
+                        {registerInfoNotice && (
+                          <div className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-3 text-xs text-blue-900">
+                            <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5 text-blue-600" />
+                            <div className="space-y-1">
+                              <p className="font-semibold">Email Verified — Pending Admin Approval</p>
+                              <p className="leading-relaxed text-blue-800">{registerInfoNotice}</p>
+                            </div>
+                          </div>
+                        )}
                         {domainNotice && (
                           <div className="flex items-start gap-2.5 rounded-xl border border-yellow-200 bg-yellow-50 px-3.5 py-3 text-xs text-yellow-900">
                             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-yellow-600" />
@@ -1508,12 +1692,14 @@ export default function HomePage() {
 
                         <Button
                           type="submit"
+                          loading={loading}
                           className="w-full bg-blue-600 hover:bg-blue-700 text-white"
                           disabled={loading}
                         >
-                          {loading ? "Registering..." : "Register"}
+                          Send Verification Code
                         </Button>
                       </form>
+                      )
                     )}
                   </>
                 )}
