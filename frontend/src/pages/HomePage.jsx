@@ -1529,15 +1529,12 @@ export default function HomePage() {
                           </div>
                         )}
 
-                        {(registerRole === "CLASS_INCHARGE" ||
-                          registerRole === "HOD" ||
-                          course === "B.Tech" ||
-                          course === "M.Tech") && (
+                        {(registerRole === "CLASS_INCHARGE" || registerRole === "HOD") && (
                           <div>
                             <Label className="font-normal text-sm">Branch</Label>
                             <select
                               name="branch"
-                              required={course === "B.Tech" || course === "M.Tech"}
+                              required
                               className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
                               value={branch}
                               onChange={(e) => setBranch(e.target.value)}
@@ -1607,6 +1604,38 @@ export default function HomePage() {
                                 </select>
                               </div>
                             </div>
+                            {(course === "B.Tech" || course === "M.Tech") && (
+                              <div className="animate-tab-enter">
+                                <Label className="font-normal text-sm">Branch</Label>
+                                <select
+                                  name="branch"
+                                  required
+                                  className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
+                                  value={branch}
+                                  onChange={(e) => setBranch(e.target.value)}
+                                >
+                                  <option value="">Select Branch</option>
+                                  <option value="Computer Science and Engineering">
+                                    Computer Science and Engineering (CSE)
+                                  </option>
+                                  <option value="Artificial Intelligence and Data Science">
+                                    Artificial Intelligence and Data Science (AIDS)
+                                  </option>
+                                  <option value="Information Technology">
+                                    Information Technology (IT)
+                                  </option>
+                                  <option value="Electrical Engineering">
+                                    Electrical Engineering (EE)
+                                  </option>
+                                  <option value="Mechanical Engineering">
+                                    Mechanical Engineering (ME)
+                                  </option>
+                                  <option value="Civil Engineering">
+                                    Civil Engineering (CE)
+                                  </option>
+                                </select>
+                              </div>
+                            )}
                             <div className="grid grid-cols-2 gap-4">
                               <div>
                                 <Label>College ID</Label>
