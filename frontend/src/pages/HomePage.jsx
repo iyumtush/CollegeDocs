@@ -1335,265 +1335,294 @@ export default function HomePage() {
                           </div>
                         </div>
                       ) : (
-                      <form
-                        key="tab-register"
-                        onSubmit={handleRegister}
-                        className="space-y-4 animate-tab-enter"
-                      >
-                        {domainNotice && (
-                          <div className="flex items-start gap-2.5 rounded-xl border border-yellow-200 bg-yellow-50 px-3.5 py-3 text-xs text-yellow-900">
-                            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-yellow-600" />
-                            <div className="space-y-1">
-                              <p className="font-semibold">Unverified Email Domain — Pending Review</p>
-                              <p className="leading-relaxed text-yellow-800">{domainNotice}</p>
-                            </div>
-                          </div>
-                        )}
-                        <div className="space-y-2">
-                          <Label>Name</Label>
-                          <Input name="name" placeholder="Enter Name" required />
-                        </div>
-                        <div className="space-y-2">
-                          <Label>Email</Label>
-                          <Input
-                            name="email"
-                            type="email"
-                            value={registerEmail}
-                            onChange={(e) => {
-                              setRegisterEmail(e.target.value);
-                              if (domainNotice) setDomainNotice(null);
-                            }}
-                            placeholder="Enter Email"
-                            required
-                          />
-                          {!domainPolicy.allowAll && domainPolicy.allowedDomains.length > 0 && (() => {
-                            const atIdx = registerEmail.lastIndexOf("@");
-                            const typedDomain =
-                              atIdx >= 0 && atIdx < registerEmail.length - 1
-                                ? registerEmail.slice(atIdx + 1).trim().toLowerCase()
-                                : "";
-                            const isUnverifiedTyped =
-                              typedDomain &&
-                              typedDomain.includes(".") &&
-                              !domainPolicy.allowedDomains.includes(typedDomain);
-                            return isUnverifiedTyped ? (
-                              <div className="flex items-start gap-2 rounded-lg border border-yellow-200 bg-yellow-50 px-3 py-2 text-[11px] text-yellow-800">
-                                <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-yellow-600" />
-                                <span>
-                                  <strong>@{typedDomain}</strong> is not a verified domain. You can still submit — your request will go to the Admin Panel, and you should contact the Admin or College Department for verification.
-                                </span>
+                        <form
+                          key="tab-register"
+                          onSubmit={handleRegister}
+                          className="space-y-4 animate-tab-enter"
+                        >
+                          {domainNotice && (
+                            <div className="flex items-start gap-2.5 rounded-xl border border-yellow-200 bg-yellow-50 px-3.5 py-3 text-xs text-yellow-900">
+                              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-yellow-600" />
+                              <div className="space-y-1">
+                                <p className="font-semibold">Unverified Email Domain — Pending Review</p>
+                                <p className="leading-relaxed text-yellow-800">{domainNotice}</p>
                               </div>
-                            ) : (
-                              <p className="text-[11px] text-gray-500">
-                                Verified domains:{" "}
-                                <span className="font-medium text-blue-600">
-                                  {domainPolicy.allowedDomains.map((d) => `@${d}`).join(", ")}
-                                </span>
-                              </p>
-                            );
-                          })()}
-                        </div>
-                        <div className="space-y-2">
-                          <Label>Password</Label>
-                          <div className="relative">
+                            </div>
+                          )}
+                          <div className="space-y-2">
+                            <Label>Name</Label>
+                            <Input name="name" placeholder="Enter Name" required />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>Email</Label>
                             <Input
-                              name="password"
-                              type={showRegisterPassword ? "text" : "password"}
-                              placeholder="Enter Password"
-                              required
-                              className="pr-10"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setShowRegisterPassword((prev) => !prev)}
-                              className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
-                            >
-                              {showRegisterPassword ? (
-                                <DoorOpen className="text-green-500 rotate-12" size={20} />
-                              ) : (
-                                <DoorClosed className="text-gray-500" size={20} />
-                              )}
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-4">
-                          <div>
-                            <Label className="font-normal text-sm">Role</Label>
-                            <select
-                              className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
-                              value={registerRole}
+                              name="email"
+                              type="email"
+                              value={registerEmail}
                               onChange={(e) => {
-                                setRegisterRole(e.target.value);
-                                setSection("");
+                                setRegisterEmail(e.target.value);
+                                if (domainNotice) setDomainNotice(null);
                               }}
-                            >
-                              <option value="STUDENT">Student</option>
-                              <option value="CLASS_INCHARGE">Class Incharge</option>
-                              <option value="HOD">HOD</option>
-                            </select>
-                          </div>
-                        </div>
-
-                        {(registerRole === "CLASS_INCHARGE" || registerRole === "HOD") && (
-                          <div className="rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs text-blue-800">
-                            <strong>Admin Verification Required:</strong> Newly registered{" "}
-                            {registerRole === "HOD" ? "HOD" : "Class Incharge"} accounts must be
-                            verified by the Administrator before they can approve student requests.
-                            You will be notified by email once verified.
-                          </div>
-                        )}
-
-                        {(registerRole === "CLASS_INCHARGE" || registerRole === "HOD") && (
-                          <div>
-                            <Label className="font-normal text-sm">Branch</Label>
-                            <select
-                              name="branch"
+                              placeholder="Enter Email"
                               required
-                              className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
-                              value={branch}
-                              onChange={(e) => setBranch(e.target.value)}
-                            >
-                              <option value="">Select Branch</option>
-                              <option value="Computer Science and Engineering">
-                                Computer Science and Engineering (CSE)
-                              </option>
-                              <option value="Artificial Intelligence and Data Science">
-                                Artificial Intelligence and Data Science (AIDS)
-                              </option>
-                              <option value="Information Technology">
-                                Information Technology (IT)
-                              </option>
-                              <option value="Electrical Engineering">
-                                Electrical Engineering (EE)
-                              </option>
-                              <option value="Mechanical Engineering">
-                                Mechanical Engineering (ME)
-                              </option>
-                              <option value="Civil Engineering">
-                                Civil Engineering (CE)
-                              </option>
-                            </select>
+                            />
+                            {!domainPolicy.allowAll && domainPolicy.allowedDomains.length > 0 && (() => {
+                              const atIdx = registerEmail.lastIndexOf("@");
+                              const typedDomain =
+                                atIdx >= 0 && atIdx < registerEmail.length - 1
+                                  ? registerEmail.slice(atIdx + 1).trim().toLowerCase()
+                                  : "";
+                              const isUnverifiedTyped =
+                                typedDomain &&
+                                typedDomain.includes(".") &&
+                                !domainPolicy.allowedDomains.includes(typedDomain);
+                              return isUnverifiedTyped ? (
+                                <div className="flex items-start gap-2 rounded-lg border border-yellow-200 bg-yellow-50 px-3 py-2 text-[11px] text-yellow-800">
+                                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-yellow-600" />
+                                  <span>
+                                    <strong>@{typedDomain}</strong> is not a verified domain. You can still submit — your request will go to the Admin Panel, and you should contact the Admin or College Department for verification.
+                                  </span>
+                                </div>
+                              ) : (
+                                <p className="text-[11px] text-gray-500">
+                                  Verified domains:{" "}
+                                  <span className="font-medium text-blue-600">
+                                    {domainPolicy.allowedDomains.map((d) => `@${d}`).join(", ")}
+                                  </span>
+                                </p>
+                              );
+                            })()}
                           </div>
-                        )}
-
-                        {registerRole === "STUDENT" && (
-                          <>
-                            <div className="grid grid-cols-2 gap-4">
-                              <div>
-                                <Label>Course</Label>
-                                <select
-                                  name="course"
-                                  value={course}
-                                  onChange={(e) => {
-                                    setCourse(e.target.value);
-                                    if (e.target.value !== "B.Tech" && e.target.value !== "M.Tech") {
-                                      setBranch("");
-                                    }
-                                  }}
-                                  className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
-                                  required
-                                >
-                                  <option value="">Select Course</option>
-                                  <option value="B.Tech">B.Tech</option>
-                                  <option value="BCA">BCA</option>
-                                  <option value="BCOM">BCOM</option>
-                                  <option value="BBA">BBA</option>
-                                  <option value="MCA">MCA</option>
-                                  <option value="MBA">MBA</option>
-                                  <option value="M.Tech">M.Tech</option>
-                                </select>
-                              </div>
-                              <div>
-                                <Label>Year of Study</Label>
-                                <select
-                                  name="yearOfStudy"
-                                  className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
-                                  required
-                                >
-                                  <option value="">Select Year</option>
-                                  <option value="1st Year">1st Year</option>
-                                  <option value="2nd Year">2nd Year</option>
-                                  <option value="3rd Year">3rd Year</option>
-                                  <option value="4th Year">4th Year</option>
-                                </select>
-                              </div>
-                            </div>
-                            {(course === "B.Tech" || course === "M.Tech") && (
-                              <div className="animate-tab-enter">
-                                <Label className="font-normal text-sm">Branch</Label>
-                                <select
-                                  name="branch"
-                                  required
-                                  className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
-                                  value={branch}
-                                  onChange={(e) => setBranch(e.target.value)}
-                                >
-                                  <option value="">Select Branch</option>
-                                  <option value="Computer Science and Engineering">
-                                    Computer Science and Engineering (CSE)
-                                  </option>
-                                  <option value="Artificial Intelligence and Data Science">
-                                    Artificial Intelligence and Data Science (AIDS)
-                                  </option>
-                                  <option value="Information Technology">
-                                    Information Technology (IT)
-                                  </option>
-                                  <option value="Electrical Engineering">
-                                    Electrical Engineering (EE)
-                                  </option>
-                                  <option value="Mechanical Engineering">
-                                    Mechanical Engineering (ME)
-                                  </option>
-                                  <option value="Civil Engineering">
-                                    Civil Engineering (CE)
-                                  </option>
-                                </select>
-                              </div>
-                            )}
-                            <div className="grid grid-cols-2 gap-4">
-                              <div>
-                                <Label>College ID</Label>
-                                <Input
-                                  name="collegeId"
-                                  placeholder="e.g. KF12XYZ0123"
-                                  maxLength={20}
-                                  required
-                                  className="mt-1"
-                                />
-                              </div>
-                              <div>
-                                <Label>Roll Number</Label>
-                                <Input
-                                  name="rollNumber"
-                                  placeholder="e.g. 001"
-                                  maxLength={20}
-                                  required
-                                  className="mt-1"
-                                />
-                              </div>
-                            </div>
-                            <div>
-                              <Label>Section</Label>
-                              <select
-                                name="section"
-                                className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
-                                value={section}
-                                onChange={(e) => setSection(e.target.value)}
+                          <div className="space-y-2">
+                            <Label>Password</Label>
+                            <div className="relative">
+                              <Input
+                                name="password"
+                                type={showRegisterPassword ? "text" : "password"}
+                                placeholder="Enter Password"
                                 required
+                                className="pr-10"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowRegisterPassword((prev) => !prev)}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
                               >
-                                <option value="">Select Section</option>
-                                <option value="A">A</option>
-                                <option value="B">B</option>
-                                <option value="C">C</option>
-                                <option value="D">D</option>
+                                {showRegisterPassword ? (
+                                  <DoorOpen className="text-green-500 rotate-12" size={20} />
+                                ) : (
+                                  <DoorClosed className="text-gray-500" size={20} />
+                                )}
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-4">
+                            <div>
+                              <Label className="font-normal text-sm">Role</Label>
+                              <select
+                                className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
+                                value={registerRole}
+                                onChange={(e) => {
+                                  setRegisterRole(e.target.value);
+                                  setSection("");
+                                }}
+                              >
+                                <option value="STUDENT">Student</option>
+                                <option value="CLASS_INCHARGE">Class Incharge</option>
+                                <option value="HOD">HOD</option>
                               </select>
                             </div>
-                          </>
-                        )}
+                          </div>
 
-                        {registerRole === "CLASS_INCHARGE" && (
-                          <>
+                          {(registerRole === "CLASS_INCHARGE" || registerRole === "HOD") && (
+                            <div className="rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs text-blue-800">
+                              <strong>Admin Verification Required:</strong> Newly registered{" "}
+                              {registerRole === "HOD" ? "HOD" : "Class Incharge"} accounts must be
+                              verified by the Administrator before they can approve student requests.
+                              You will be notified by email once verified.
+                            </div>
+                          )}
+
+                          {(registerRole === "CLASS_INCHARGE" || registerRole === "HOD") && (
+                            <div>
+                              <Label className="font-normal text-sm">Branch</Label>
+                              <select
+                                name="branch"
+                                required
+                                className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
+                                value={branch}
+                                onChange={(e) => setBranch(e.target.value)}
+                              >
+                                <option value="">Select Branch</option>
+                                <option value="Computer Science and Engineering">
+                                  Computer Science and Engineering (CSE)
+                                </option>
+                                <option value="Artificial Intelligence and Data Science">
+                                  Artificial Intelligence and Data Science (AIDS)
+                                </option>
+                                <option value="Information Technology">
+                                  Information Technology (IT)
+                                </option>
+                                <option value="Electrical Engineering">
+                                  Electrical Engineering (EE)
+                                </option>
+                                <option value="Mechanical Engineering">
+                                  Mechanical Engineering (ME)
+                                </option>
+                                <option value="Civil Engineering">
+                                  Civil Engineering (CE)
+                                </option>
+                              </select>
+                            </div>
+                          )}
+
+                          {registerRole === "STUDENT" && (
+                            <>
+                              <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                  <Label>Course</Label>
+                                  <select
+                                    name="course"
+                                    value={course}
+                                    onChange={(e) => {
+                                      setCourse(e.target.value);
+                                      if (e.target.value !== "B.Tech" && e.target.value !== "M.Tech") {
+                                        setBranch("");
+                                      }
+                                    }}
+                                    className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
+                                    required
+                                  >
+                                    <option value="">Select Course</option>
+                                    <option value="B.Tech">B.Tech</option>
+                                    <option value="BCA">BCA</option>
+                                    <option value="BCOM">BCOM</option>
+                                    <option value="BBA">BBA</option>
+                                    <option value="MCA">MCA</option>
+                                    <option value="MBA">MBA</option>
+                                    <option value="M.Tech">M.Tech</option>
+                                  </select>
+                                </div>
+                                <div>
+                                  <Label>Year of Study</Label>
+                                  <select
+                                    name="yearOfStudy"
+                                    className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
+                                    required
+                                  >
+                                    <option value="">Select Year</option>
+                                    <option value="1st Year">1st Year</option>
+                                    <option value="2nd Year">2nd Year</option>
+                                    <option value="3rd Year">3rd Year</option>
+                                    <option value="4th Year">4th Year</option>
+                                  </select>
+                                </div>
+                              </div>
+                              {(course === "B.Tech" || course === "M.Tech") && (
+                                <div className="animate-tab-enter">
+                                  <Label className="font-normal text-sm">Branch</Label>
+                                  <select
+                                    name="branch"
+                                    required
+                                    className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
+                                    value={branch}
+                                    onChange={(e) => setBranch(e.target.value)}
+                                  >
+                                    <option value="">Select Branch</option>
+                                    <option value="Computer Science and Engineering">
+                                      Computer Science and Engineering (CSE)
+                                    </option>
+                                    <option value="Artificial Intelligence and Data Science">
+                                      Artificial Intelligence and Data Science (AIDS)
+                                    </option>
+                                    <option value="Information Technology">
+                                      Information Technology (IT)
+                                    </option>
+                                    <option value="Electrical Engineering">
+                                      Electrical Engineering (EE)
+                                    </option>
+                                    <option value="Mechanical Engineering">
+                                      Mechanical Engineering (ME)
+                                    </option>
+                                    <option value="Civil Engineering">
+                                      Civil Engineering (CE)
+                                    </option>
+                                  </select>
+                                </div>
+                              )}
+                              <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                  <Label>College ID</Label>
+                                  <Input
+                                    name="collegeId"
+                                    placeholder="e.g. KF12XYZ0123"
+                                    maxLength={20}
+                                    required
+                                    className="mt-1"
+                                  />
+                                </div>
+                                <div>
+                                  <Label>Roll Number</Label>
+                                  <Input
+                                    name="rollNumber"
+                                    placeholder="e.g. 001"
+                                    maxLength={20}
+                                    required
+                                    className="mt-1"
+                                  />
+                                </div>
+                              </div>
+                              <div>
+                                <Label>Section</Label>
+                                <select
+                                  name="section"
+                                  className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
+                                  value={section}
+                                  onChange={(e) => setSection(e.target.value)}
+                                  required
+                                >
+                                  <option value="">Select Section</option>
+                                  <option value="A">A</option>
+                                  <option value="B">B</option>
+                                  <option value="C">C</option>
+                                  <option value="D">D</option>
+                                </select>
+                              </div>
+                            </>
+                          )}
+
+                          {registerRole === "CLASS_INCHARGE" && (
+                            <>
+                              <div>
+                                <Label>Employee ID</Label>
+                                <Input
+                                  name="employeeId"
+                                  placeholder="Enter Employee ID"
+                                  required
+                                  className="mt-1"
+                                />
+                              </div>
+                              <div>
+                                <Label>Section</Label>
+                                <select
+                                  name="section"
+                                  className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
+                                  value={section}
+                                  onChange={(e) => setSection(e.target.value)}
+                                  required
+                                >
+                                  <option value="">Select Section</option>
+                                  <option value="A">A</option>
+                                  <option value="B">B</option>
+                                  <option value="C">C</option>
+                                  <option value="D">D</option>
+                                </select>
+                              </div>
+                            </>
+                          )}
+
+                          {registerRole === "HOD" && (
                             <div>
                               <Label>Employee ID</Label>
                               <Input
@@ -1603,46 +1632,17 @@ export default function HomePage() {
                                 className="mt-1"
                               />
                             </div>
-                            <div>
-                              <Label>Section</Label>
-                              <select
-                                name="section"
-                                className="w-full h-10 border border-gray-300 rounded-md px-2 text-sm text-gray-700 bg-white mt-1"
-                                value={section}
-                                onChange={(e) => setSection(e.target.value)}
-                                required
-                              >
-                                <option value="">Select Section</option>
-                                <option value="A">A</option>
-                                <option value="B">B</option>
-                                <option value="C">C</option>
-                                <option value="D">D</option>
-                              </select>
-                            </div>
-                          </>
-                        )}
+                          )}
 
-                        {registerRole === "HOD" && (
-                          <div>
-                            <Label>Employee ID</Label>
-                            <Input
-                              name="employeeId"
-                              placeholder="Enter Employee ID"
-                              required
-                              className="mt-1"
-                            />
-                          </div>
-                        )}
-
-                        <Button
-                          type="submit"
-                          loading={loading}
-                          className="w-full bg-blue-600 hover:bg-blue-700 text-white"
-                          disabled={loading}
-                        >
-                          Send Verification Link
-                        </Button>
-                      </form>
+                          <Button
+                            type="submit"
+                            loading={loading}
+                            className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+                            disabled={loading}
+                          >
+                            Register
+                          </Button>
+                        </form>
                       )
                     )}
                   </>
