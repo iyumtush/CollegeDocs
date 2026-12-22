@@ -27,6 +27,7 @@ import {
 } from "../components/ui";
 import { apiUrl } from "../api/client";
 import ThemeToggle from "../components/ThemeToggle";
+import SegmentedControl from "../components/arc/segmented-control/segmented-control";
 
 export default function HomePage() {
   const navigate = useNavigate();
@@ -439,32 +440,27 @@ export default function HomePage() {
   const renderMethodToggle = () => (
     <div className="space-y-1.5">
       <Label className="text-xs text-gray-500">Choose Login Method</Label>
-      <div className="grid grid-cols-2 rounded-lg bg-gray-100 p-1 gap-1 border border-gray-200/70">
-        <button
-          type="button"
-          onClick={() => handleAuthMethodChange("password")}
-          className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-            authMethod === "password"
-              ? "bg-white text-blue-600 shadow-xs"
-              : "text-gray-600 hover:text-gray-900"
-          }`}
-        >
-          <KeyRound className="h-3.5 w-3.5" />
-          Password Login
-        </button>
-        <button
-          type="button"
-          onClick={() => handleAuthMethodChange("otp")}
-          className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-            authMethod === "otp"
-              ? "bg-white text-blue-600 shadow-xs"
-              : "text-gray-600 hover:text-gray-900"
-          }`}
-        >
-          <ShieldCheck className="h-3.5 w-3.5" />
-          OTP Login
-        </button>
-      </div>
+      <SegmentedControl
+        fullWidth
+        bordered
+        size="sm"
+        tone="accent"
+        label="Choose Login Method"
+        value={authMethod}
+        onValueChange={handleAuthMethodChange}
+        options={[
+          {
+            value: "password",
+            label: "Password Login",
+            icon: <KeyRound className="h-3.5 w-3.5" />,
+          },
+          {
+            value: "otp",
+            label: "OTP Login",
+            icon: <ShieldCheck className="h-3.5 w-3.5" />,
+          },
+        ]}
+      />
     </div>
   );
 
@@ -857,28 +853,19 @@ export default function HomePage() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                {/* Role Tab Selector */}
-                <div className="grid w-full grid-cols-4 rounded-lg bg-gray-100 p-1 gap-1">
-                  {[
-                    { id: "student", label: "Student" },
-                    { id: "faculty", label: "Faculty" },
-                    { id: "admin", label: "Admin" },
-                    { id: "register", label: "Register" },
-                  ].map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => handleTabChange(tab.id)}
-                      className={`rounded-md py-1.5 text-sm font-medium transition-all cursor-pointer ${
-                        loginType === tab.id
-                          ? "bg-white text-gray-900 shadow-sm"
-                          : "text-gray-600 hover:text-gray-900"
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
+                {/* Role Tab Selector (Arc UI SegmentedControl) */}
+                <SegmentedControl
+                  fullWidth
+                  label="Select Login Role"
+                  value={loginType}
+                  onValueChange={handleTabChange}
+                  options={[
+                    { value: "student", label: "Student" },
+                    { value: "faculty", label: "Faculty" },
+                    { value: "admin", label: "Admin" },
+                    { value: "register", label: "Register" },
+                  ]}
+                />
 
                 {/* Dedicated Forgot / Reset Password Panel (never collides with login OTP!) */}
                 {forgotStep ? (
