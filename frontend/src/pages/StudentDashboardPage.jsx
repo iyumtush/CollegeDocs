@@ -18,7 +18,6 @@ import {
   Award,
   Check,
   Search,
-  Sparkles,
   LogOut,
   Pencil,
   Calendar,
@@ -516,30 +515,6 @@ export default function StudentDashboardPage() {
                     Sign Out
                   </Button>
                 </div>
-              </CardContent>
-            </Card>
-
-            {/* Approval Flow Quick Guide Card (from Stitch design) */}
-            <Card className="rounded-2xl border border-blue-100 bg-blue-50/50 shadow-none">
-              <CardContent className="p-5 space-y-3">
-                <div className="flex items-center gap-2 text-blue-700 font-semibold text-sm">
-                  <Sparkles className="h-4 w-4" />
-                  How Approval Works
-                </div>
-                <ol className="space-y-2 text-xs text-gray-600">
-                  <li className="flex items-start gap-2.5">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white">1</span>
-                    <span>Submit your request with academic session, semester & purpose.</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white">2</span>
-                    <span>Class Incharge verifies details (and enters attendance if needed).</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-green-600 text-[10px] font-bold text-white">3</span>
-                    <span>HOD approves and your QR-verified PDF is generated automatically.</span>
-                  </li>
-                </ol>
               </CardContent>
             </Card>
           </div>
