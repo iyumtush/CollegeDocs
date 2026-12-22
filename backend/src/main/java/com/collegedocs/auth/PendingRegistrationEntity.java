@@ -45,8 +45,11 @@ public class PendingRegistrationEntity {
     @Column(name = "yearOfStudy")
     private String yearOfStudy;
 
-    @Column(name = "otp", nullable = false)
+    @Column(name = "otp")
     private String otp;
+
+    @Column(name = "token", unique = true)
+    private String token;
 
     @Column(name = "expiresAt", nullable = false)
     private Instant expiresAt;
@@ -92,6 +95,9 @@ public class PendingRegistrationEntity {
 
     public String getOtp() { return otp; }
     public void setOtp(String otp) { this.otp = otp; }
+
+    public String getToken() { return token; }
+    public void setToken(String token) { this.token = token; }
 
     public Instant getExpiresAt() { return expiresAt; }
     public void setExpiresAt(Instant expiresAt) { this.expiresAt = expiresAt; }

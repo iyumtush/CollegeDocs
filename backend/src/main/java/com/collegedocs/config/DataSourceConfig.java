@@ -98,11 +98,24 @@ public class DataSourceConfig {
                         "employeeId" TEXT,
                         "course" TEXT,
                         "yearOfStudy" TEXT,
-                        "otp" TEXT NOT NULL,
+                        "otp" TEXT,
+                        "token" TEXT UNIQUE,
                         "expiresAt" TIMESTAMP(3) NOT NULL,
                         "attempts" INTEGER NOT NULL DEFAULT 0,
                         "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
                     )
+                    """);
+            stmt.execute("""
+                    ALTER TABLE "PendingRegistration"
+                    ADD COLUMN IF NOT EXISTS "token" TEXT
+                    """);
+            stmt.execute("""
+                    ALTER TABLE "PendingRegistration"
+                    ALTER COLUMN "otp" DROP NOT NULL
+                    """);
+            stmt.execute("""
+                    CREATE UNIQUE INDEX IF NOT EXISTS "idx_pending_registration_token"
+                    ON "PendingRegistration" ("token")
                     """);
         } catch (Exception e) {
             throw new IllegalStateException("Failed ensuring faculty verification columns on User table", e);

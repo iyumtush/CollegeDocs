@@ -47,11 +47,16 @@ public class SecurityConfig {
                 }))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/", "/api/health", "/api/stats", "/api/domain-policy").permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/",
+                                "/api/health",
+                                "/api/stats",
+                                "/api/domain-policy",
+                                "/api/auth/register/verify-link"
+                        ).permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/auth/register",
-                                "/api/auth/register/send-otp",
-                                "/api/auth/register/verify-otp",
+                                "/api/auth/register/send-link",
                                 "/api/auth/login",
                                 "/api/auth/send-otp",
                                 "/api/auth/verify-otp",

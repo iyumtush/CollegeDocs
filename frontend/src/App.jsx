@@ -6,6 +6,7 @@ import StudentDashboardPage from "./pages/StudentDashboardPage";
 import FacultyDashboardPage from "./pages/FacultyDashboardPage";
 import AdminDashboardPage from "./pages/AdminDashboardPage";
 import SupportPage from "./pages/SupportPage";
+import VerifyEmailPage from "./pages/VerifyEmailPage";
 import { useTheme } from "./components/ThemeProvider";
 
 export default function App() {
@@ -41,6 +42,7 @@ export default function App() {
         <Route path="/faculty/dashboard" element={<FacultyDashboardPage />} />
         <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
         <Route path="/support" element={<SupportPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
 

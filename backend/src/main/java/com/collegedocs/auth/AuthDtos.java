@@ -19,11 +19,6 @@ public final class AuthDtos {
             String yearOfStudy
     ) {}
 
-    public record VerifyRegistrationOtpRequest(
-            @NotBlank(message = "Email is required") String email,
-            @NotBlank(message = "Verification code is required") String otp
-    ) {}
-
     public record LoginRequest(
             @NotBlank(message = "Email is required") String email,
             @NotBlank(message = "Password is required") String password,

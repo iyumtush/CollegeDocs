@@ -125,13 +125,27 @@ public class BrevoEmailService {
                     <p>This OTP will expire in <b>5 minutes</b>.</p>
                     """.formatted(otp);
         } else {
+            boolean isVerifyEmail = lowerSubject.contains("verify your email");
+            String buttonLabel = isVerifyEmail ? "Verify Email Address" : "Download Certificate";
             String buttonHtml = certificateUrl.isEmpty() ? "" : """
                     <div style="text-align:center;margin-top:20px;">
-                      <a href="%s" target="_blank" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:bold;">
-                        Download Certificate
+                      <a href="%s" target="_blank" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:bold;">
+                        %s
                       </a>
                     </div>
-                    """.formatted(escapeHtml(certificateUrl));
+                    %s
+                    """.formatted(
+                    escapeHtml(certificateUrl),
+                    buttonLabel,
+                    isVerifyEmail
+                            ? """
+                              <p style="font-size:12px;color:#6b7280;margin-top:16px;word-break:break-all;">
+                                If the button doesn&apos;t work, copy and paste this link into your browser:<br />
+                                <a href="%s" style="color:#2563eb;">%s</a>
+                              </p>
+                              """.formatted(escapeHtml(certificateUrl), escapeHtml(certificateUrl))
+                            : ""
+            );
             bodyBlock = """
                     <div style="background:#f8fafc;border-left:4px solid #2563eb;padding:16px;border-radius:8px;margin:20px 0;line-height:1.7;white-space:pre-line;">
                       %s

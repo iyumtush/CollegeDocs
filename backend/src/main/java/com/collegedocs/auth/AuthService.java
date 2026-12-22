@@ -2,12 +2,14 @@ package com.collegedocs.auth;
 
 import com.collegedocs.common.ApiException;
 import com.collegedocs.common.Constants;
+import com.collegedocs.config.AppProperties;
 import com.collegedocs.domain.EmailDomainPolicyService;
 import com.collegedocs.notification.BrevoEmailService;
 import com.collegedocs.security.JwtService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,13 +17,16 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.List;
 
 @Service
 public class AuthService {
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private static final int MAX_REGISTRATION_OTP_ATTEMPTS = 5;
+    private static final int REGISTRATION_LINK_EXPIRY_MINUTES = 5;
 
     private final UserRepository userRepository;
     private final PendingRegistrationRepository pendingRegistrationRepository;
@@ -29,6 +34,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final BrevoEmailService emailService;
     private final EmailDomainPolicyService domainPolicyService;
+    private final AppProperties appProperties;
 
     public AuthService(
             UserRepository userRepository,
@@ -36,7 +42,8 @@ public class AuthService {
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
             BrevoEmailService emailService,
-            EmailDomainPolicyService domainPolicyService
+            EmailDomainPolicyService domainPolicyService,
+            AppProperties appProperties
     ) {
         this.userRepository = userRepository;
         this.pendingRegistrationRepository = pendingRegistrationRepository;
@@ -44,13 +51,25 @@ public class AuthService {
         this.jwtService = jwtService;
         this.emailService = emailService;
         this.domainPolicyService = domainPolicyService;
+        this.appProperties = appProperties;
+    }
+
+    /** Automatically deletes expired unverified temporary registrations every 60 seconds. */
+    @Scheduled(fixedRate = 60_000)
+    @Transactional
+    public void cleanupExpiredPendingRegistrations() {
+        try {
+            pendingRegistrationRepository.deleteByExpiresAtBefore(Instant.now());
+        } catch (Exception e) {
+            log.warn("Failed cleaning expired pending registrations: {}", e.getMessage());
+        }
     }
 
     @Transactional
-    public void sendRegistrationOtp(AuthDtos.RegisterRequest req) {
+    public void sendRegistrationVerificationLink(AuthDtos.RegisterRequest req, String originHeader) {
         String cleanEmail = req.email().trim().toLowerCase();
 
-        // Purge expired unverified registrations opportunistically
+        // Purge expired unverified temporary rows immediately
         pendingRegistrationRepository.deleteByExpiresAtBefore(Instant.now());
 
         if (userRepository.findByEmail(cleanEmail).isPresent()
@@ -63,7 +82,9 @@ public class AuthService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot self-register as Admin");
         }
 
-        String otp = generateSixDigitOtp();
+        String token = generateVerificationToken();
+        String frontendBase = resolveFrontendBaseUrl(originHeader);
+        String verifyUrl = frontendBase + "/verify-email?token=" + token;
 
         PendingRegistrationEntity pending = new PendingRegistrationEntity();
         pending.setEmail(cleanEmail);
@@ -77,75 +98,69 @@ public class AuthService {
         pending.setEmployeeId(blankToNull(req.employeeId()));
         pending.setCourse(blankToNull(req.course()));
         pending.setYearOfStudy(blankToNull(req.yearOfStudy()));
-        pending.setOtp(otp);
-        pending.setExpiresAt(Instant.now().plus(10, ChronoUnit.MINUTES));
+        pending.setOtp(null);
+        pending.setToken(token);
+        pending.setExpiresAt(Instant.now().plus(REGISTRATION_LINK_EXPIRY_MINUTES, ChronoUnit.MINUTES));
         pending.setAttempts(0);
         pending.setCreatedAt(Instant.now());
 
         pendingRegistrationRepository.save(pending);
 
-        // Send verification OTP — if email delivery fails, transaction rolls back so no stale row remains
+        String displayName = pending.getName() != null && !pending.getName().isBlank()
+                ? pending.getName()
+                : "User";
+
+        // Send verification link — if email delivery fails, transaction rolls back so no stale row remains
         emailService.sendEmail(
                 cleanEmail,
-                "Verify Your Email - Registration OTP",
+                "Verify Your Email - CollegeDocs Registration",
                 """
-                Verify Your Email Address
+                Confirm Your Email Address
 
                 Dear %s,
 
-                Someone is trying to register a CollegeDocs account using this email address (%s).
+                Thank you for registering on CollegeDocs with this email address (%s).
 
-                Your email verification OTP is: %s
+                Click the button below within 5 minutes to verify that this email belongs to you and activate your registration:
 
-                This code expires in 10 minutes. Enter this code on the registration screen to confirm that this email belongs to you and complete your registration.
+                %s
 
-                If you did not request this registration, you can safely ignore this email — no account will be created.
+                If you do not verify within 5 minutes, your temporary registration record will be deleted automatically and you will need to register again.
+
+                If you did not request this account, you can safely ignore this email.
 
                 Regards,
-                CollegeDocs Team""".formatted(
-                        pending.getName() != null && !pending.getName().isBlank() ? pending.getName() : "User",
-                        cleanEmail,
-                        otp
-                ),
-                pending.getName() != null && !pending.getName().isBlank() ? pending.getName() : "User"
+                CollegeDocs Team""".formatted(displayName, cleanEmail, verifyUrl),
+                displayName
         );
     }
 
     @Transactional(noRollbackFor = ApiException.class)
-    public AuthDtos.UserDto verifyRegistrationOtp(AuthDtos.VerifyRegistrationOtpRequest req) {
-        String cleanEmail = req.email().trim().toLowerCase();
-        String submittedOtp = req.otp().trim();
+    public AuthDtos.UserDto verifyRegistrationLink(String token) {
+        String cleanToken = token != null ? token.trim() : "";
+        if (cleanToken.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Verification token is missing.");
+        }
 
+        // Delete any expired temporary rows before checking
         pendingRegistrationRepository.deleteByExpiresAtBefore(Instant.now());
 
-        PendingRegistrationEntity pending = pendingRegistrationRepository.findById(cleanEmail)
+        PendingRegistrationEntity pending = pendingRegistrationRepository.findByToken(cleanToken)
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
-                        "No pending verification found or code expired. Please submit the registration form again."));
+                        "This verification link is invalid or has expired (links expire after 5 minutes). Please register again."));
 
         if (Instant.now().isAfter(pending.getExpiresAt())) {
             pendingRegistrationRepository.delete(pending);
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "Verification code expired. Please submit the registration form again.");
+                    "This verification link has expired after 5 minutes and your temporary registration was deleted. Please register again.");
         }
 
-        if (!pending.getOtp().equals(submittedOtp)) {
-            int nextAttempts = pending.getAttempts() + 1;
-            if (nextAttempts >= MAX_REGISTRATION_OTP_ATTEMPTS) {
-                pendingRegistrationRepository.delete(pending);
-                throw new ApiException(HttpStatus.BAD_REQUEST,
-                        "Too many invalid attempts. Please restart registration to receive a new code.");
-            }
-            pending.setAttempts(nextAttempts);
-            pendingRegistrationRepository.save(pending);
-            throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "Invalid verification code (" + (MAX_REGISTRATION_OTP_ATTEMPTS - nextAttempts) + " attempts left).");
-        }
-
-        if (userRepository.findByEmail(cleanEmail).isPresent()) {
+        if (userRepository.findByEmail(pending.getEmail()).isPresent()) {
             pendingRegistrationRepository.delete(pending);
-            throw new ApiException(HttpStatus.BAD_REQUEST, "User already exists");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This email is already registered. Please log in.");
         }
 
+        // Move user permanently into "User" table, then remove temporary row
         AuthDtos.UserDto saved = finalizeVerifiedRegistration(pending);
         pendingRegistrationRepository.delete(pending);
         return saved;
@@ -492,6 +507,31 @@ public class AuthService {
 
     private String generateSixDigitOtp() {
         return String.valueOf(100000 + RANDOM.nextInt(900000));
+    }
+
+    private String generateVerificationToken() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private String resolveFrontendBaseUrl(String originHeader) {
+        String originsProp = appProperties.cors() != null && appProperties.cors().allowedOrigins() != null
+                ? appProperties.cors().allowedOrigins()
+                : "https://college-docs2.vercel.app,http://localhost:5173";
+        List<String> allowed = Arrays.stream(originsProp.split(","))
+                .map(String::trim)
+                .map(s -> s.replaceAll("/+$", ""))
+                .filter(s -> !s.isEmpty())
+                .toList();
+
+        if (originHeader != null && !originHeader.isBlank()) {
+            String normalizedOrigin = originHeader.trim().replaceAll("/+$", "");
+            if (allowed.contains(normalizedOrigin)) {
+                return normalizedOrigin;
+            }
+        }
+        return allowed.isEmpty() ? "https://college-docs2.vercel.app" : allowed.get(0);
     }
 
     private String blankToNull(String val) {
