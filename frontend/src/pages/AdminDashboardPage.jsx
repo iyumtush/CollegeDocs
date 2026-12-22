@@ -42,6 +42,8 @@ import {
 import { apiUrl, getAuthHeaders } from "../api/client";
 import ThemeToggle from "../components/ThemeToggle";
 import SegmentedControl from "../components/arc/segmented-control/segmented-control";
+import AnimatedCounter from "../components/arc/animated-counter/animated-counter";
+import StatusDot from "../components/arc/status-dot/status-dot";
 
 function formatDate(val) {
   if (!val) return "-";
@@ -512,9 +514,8 @@ export default function AdminDashboardPage() {
                 <ShieldCheck className="mr-1.5 h-3.5 w-3.5" />
                 Administrator
               </Badge>
-              <div className="hidden md:flex items-center gap-2 rounded-full border border-green-200 bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
-                <span className="h-2 w-2 rounded-full bg-green-500 animate-live-dot" />
-                Auto-sync active
+              <div className="hidden md:flex items-center rounded-full border border-green-200 bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
+                <StatusDot status="online" label="Auto-sync active" size="sm" />
               </div>
               <div className="hidden sm:flex flex-col items-end text-right">
                 <span className="text-sm font-semibold text-gray-900 leading-tight">
@@ -578,7 +579,7 @@ export default function AdminDashboardPage() {
                   Pending Verification
                 </p>
                 <h3 className="text-3xl font-bold text-yellow-600">
-                  {overview.pendingFaculty}
+                  <AnimatedCounter value={overview.pendingFaculty} />
                 </h3>
                 <p className="text-[11px] text-gray-500">Awaiting Admin check</p>
               </div>
@@ -596,7 +597,7 @@ export default function AdminDashboardPage() {
                   Verified Faculty
                 </p>
                 <h3 className="text-3xl font-bold text-green-600">
-                  {overview.verifiedFaculty}
+                  <AnimatedCounter value={overview.verifiedFaculty} />
                 </h3>
                 <p className="text-[11px] text-green-600 font-medium">Can approve requests</p>
               </div>
@@ -614,7 +615,7 @@ export default function AdminDashboardPage() {
                   Rejected Accounts
                 </p>
                 <h3 className="text-3xl font-bold text-red-600">
-                  {overview.rejectedFaculty}
+                  <AnimatedCounter value={overview.rejectedFaculty} />
                 </h3>
                 <p className="text-[11px] text-gray-500">Access blocked</p>
               </div>
@@ -631,10 +632,10 @@ export default function AdminDashboardPage() {
                 <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
                   Students / Issued
                 </p>
-                <h3 className="text-3xl font-bold text-blue-600">
-                  {overview.totalStudents}
+                <h3 className="text-3xl font-bold text-blue-600 flex items-baseline gap-1">
+                  <AnimatedCounter value={overview.totalStudents} />
                   <span className="text-base font-medium text-gray-400">
-                    {" "}/ {overview.approvedDocuments}
+                    / <AnimatedCounter value={overview.approvedDocuments} />
                   </span>
                 </h3>
                 <p className="text-[11px] text-blue-600 font-medium">
@@ -651,45 +652,51 @@ export default function AdminDashboardPage() {
 
         {/* Navigation Tabs + Toolbar */}
         <div className="space-y-4 animate-fade-up stagger-3">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 rounded-xl bg-gray-100 p-1 gap-1 border border-gray-200/70 w-full lg:w-auto">
-              {[
-                { id: "pending", label: "Pending Queue", count: pendingFaculty.length },
-                { id: "domains", label: "Domains", count: overview.pendingDomainRequests ?? domainRequests.filter((d) => (d.verificationStatus || "APPROVED") === "PENDING").length },
-                { id: "verified", label: "Verified Faculty", count: verifiedFaculty.length },
-                { id: "rejected", label: "Rejected", count: rejectedFaculty.length },
-                { id: "students", label: "Students", count: studentsList.length },
-                { id: "records", label: "Records", count: overview.totalRequests },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`rounded-lg px-3 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                    activeTab === tab.id
-                      ? "bg-white text-blue-600 shadow-sm"
-                      : "text-gray-600 hover:text-gray-900"
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                      (tab.id === "pending" || tab.id === "domains") && tab.count > 0
-                        ? "bg-yellow-100 text-yellow-700"
-                        : activeTab === tab.id
-                        ? "bg-blue-50 text-blue-600"
-                        : "bg-gray-200/70 text-gray-600"
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              ))}
+          <div className="flex flex-col gap-3">
+            <div className="w-full overflow-hidden">
+              <SegmentedControl
+                bordered
+                tone="accent"
+                label="Admin Dashboard Sections"
+                value={activeTab}
+                onValueChange={setActiveTab}
+                className="rounded-xl max-w-full"
+                options={[
+                  { id: "pending", label: "Pending Queue", count: pendingFaculty.length },
+                  {
+                    id: "domains",
+                    label: "Domains",
+                    count:
+                      overview.pendingDomainRequests ??
+                      domainRequests.filter((d) => (d.verificationStatus || "APPROVED") === "PENDING").length,
+                  },
+                  { id: "verified", label: "Verified Faculty", count: verifiedFaculty.length },
+                  { id: "rejected", label: "Rejected", count: rejectedFaculty.length },
+                  { id: "students", label: "Students", count: studentsList.length },
+                  { id: "records", label: "Records", count: overview.totalRequests },
+                ].map((tab) => ({
+                  value: tab.id,
+                  label: tab.label,
+                  accessory: (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                        (tab.id === "pending" || tab.id === "domains") && tab.count > 0
+                          ? "bg-yellow-100 text-yellow-700"
+                          : activeTab === tab.id
+                          ? "bg-blue-50 text-blue-600"
+                          : "bg-gray-200/80 text-gray-600"
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  ),
+                }))}
+              />
             </div>
 
             {activeTab !== "records" && activeTab !== "domains" && (
-              <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
-                <div className="relative flex-1 sm:w-64">
+              <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+                <div className="relative flex-1 sm:max-w-sm">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                   <input
                     type="text"
@@ -704,26 +711,19 @@ export default function AdminDashboardPage() {
                   />
                 </div>
                 {activeTab !== "students" && (
-                  <div className="flex gap-1.5">
-                    {[
-                      { id: "ALL", label: "All" },
-                      { id: "CLASS_INCHARGE", label: "Class Incharge" },
-                      { id: "HOD", label: "HOD" },
-                    ].map((pill) => (
-                      <button
-                        key={pill.id}
-                        type="button"
-                        onClick={() => setRoleFilter(pill.id)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                          roleFilter === pill.id
-                            ? "bg-blue-600 text-white shadow-xs"
-                            : "bg-white border border-gray-200 text-gray-600 hover:bg-gray-50"
-                        }`}
-                      >
-                        {pill.label}
-                      </button>
-                    ))}
-                  </div>
+                  <SegmentedControl
+                    bordered
+                    size="sm"
+                    tone="accent"
+                    label="Filter Faculty Role"
+                    value={roleFilter}
+                    onValueChange={setRoleFilter}
+                    options={[
+                      { value: "ALL", label: "All" },
+                      { value: "CLASS_INCHARGE", label: "Class Incharge" },
+                      { value: "HOD", label: "HOD" },
+                    ]}
+                  />
                 )}
               </div>
             )}

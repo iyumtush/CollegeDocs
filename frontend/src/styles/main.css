@@ -15,6 +15,9 @@
   --accent-strong: #1d4ed8;
   --accent-foreground: #ffffff;
   --danger: #dc2626;
+  --success: #16a34a;
+  --warning: #d97706;
+  --info: #2563eb;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
@@ -27,7 +30,11 @@
   --leading-body: 1.45;
   --duration-instant: 80ms;
   --duration-fast: 140ms;
+  --duration-standard: 200ms;
+  --duration-considered: 280ms;
+  --duration-spring: 300ms;
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --press-scale: 0.97;
   --press-scale-icon: 0.96;
 }
@@ -378,6 +385,9 @@ html.dark {
   --accent-strong: #60a5fa;
   --accent-foreground: #ffffff;
   --danger: #f87171;
+  --success: #22c55e;
+  --warning: #facc15;
+  --info: #60a5fa;
 }
 
 html.dark body {
@@ -415,6 +425,12 @@ html.dark .bg-gray-50\/70 {
 
 html.dark .bg-gray-100 {
   background-color: #162238;
+}
+
+html.dark .bg-gray-200\/70,
+html.dark .bg-gray-200\/80 {
+  background-color: #1e293b;
+  color: #cbd5e1;
 }
 
 html.dark .hover\:bg-gray-50:hover {

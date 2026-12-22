@@ -29,6 +29,8 @@ import {
 import { apiUrl } from "../api/client";
 import ThemeToggle from "../components/ThemeToggle";
 import SegmentedControl from "../components/arc/segmented-control/segmented-control";
+import AnimatedCounter from "../components/arc/animated-counter/animated-counter";
+import StatusDot from "../components/arc/status-dot/status-dot";
 
 export default function HomePage() {
   const navigate = useNavigate();
@@ -712,7 +714,13 @@ export default function HomePage() {
                     : "text-red-700 border-red-200 bg-red-50"
                 }
               >
-                {isOnline ? "System Online" : "System Offline"}
+                <StatusDot
+                  status={isOnline ? "online" : "offline"}
+                  tone={isOnline ? "success" : "danger"}
+                  label={isOnline ? "System Online" : "System Offline"}
+                  size="sm"
+                  announce
+                />
               </Badge>
             </div>
           </div>
@@ -1680,19 +1688,19 @@ export default function HomePage() {
             <div className="mt-6 grid grid-cols-3 gap-4">
               <Card className="text-center p-4 shadow-sm border border-gray-200 bg-white">
                 <div className="text-2xl font-bold text-blue-600">
-                  {statsLoading ? "..." : stats.students.toLocaleString()}
+                  {statsLoading ? "..." : <AnimatedCounter value={stats.students} />}
                 </div>
                 <div className="text-xs text-gray-600 mt-1">Active Students</div>
               </Card>
               <Card className="text-center p-4 shadow-sm border border-gray-200 bg-white">
                 <div className="text-2xl font-bold text-green-600">
-                  {statsLoading ? "..." : stats.faculty.toLocaleString()}
+                  {statsLoading ? "..." : <AnimatedCounter value={stats.faculty} />}
                 </div>
                 <div className="text-xs text-gray-600 mt-1">Faculty Members</div>
               </Card>
               <Card className="text-center p-4 shadow-sm border border-gray-200 bg-white">
                 <div className="text-2xl font-bold text-purple-600">
-                  {statsLoading ? "..." : stats.documents.toLocaleString()}
+                  {statsLoading ? "..." : <AnimatedCounter value={stats.documents} />}
                 </div>
                 <div className="text-xs text-gray-600 mt-1">Documents Issued</div>
               </Card>

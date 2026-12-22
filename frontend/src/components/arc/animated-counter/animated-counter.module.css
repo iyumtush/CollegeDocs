@@ -1,0 +1,79 @@
+/* Ported from Arc UI (https://uiarc.dev/r/animated-counter.json).
+ * Wrapped in @layer components so Tailwind text colors/sizes cleanly inherit. */
+@layer components {
+  .counter {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    color: inherit;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .label {
+    margin-bottom: 0.5rem;
+    color: var(--text-muted, #9ca3af);
+    font-size: 0.75rem;
+    font-weight: 400;
+    line-height: 1.4;
+  }
+
+  .value {
+    display: inline-flex;
+    align-items: flex-start;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  .column {
+    --feather: 0.16em;
+    position: relative;
+    display: inline-block;
+    overflow: hidden;
+    margin-block: calc(var(--feather) * -1);
+    padding-block: var(--feather);
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      #000 calc(var(--feather) * 1.5),
+      #000 calc(100% - var(--feather) * 1.5),
+      transparent
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      #000 calc(var(--feather) * 1.5),
+      #000 calc(100% - var(--feather) * 1.5),
+      transparent
+    );
+  }
+
+  .sizer {
+    opacity: 0;
+  }
+
+  .glyph {
+    position: absolute;
+    inset: var(--feather, 0) 0;
+    text-align: center;
+    will-change: transform, opacity;
+  }
+
+  .symbol {
+    display: inline-block;
+    overflow-x: clip;
+  }
+
+  .srOnly {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
