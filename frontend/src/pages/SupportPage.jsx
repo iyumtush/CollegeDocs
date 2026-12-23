@@ -51,9 +51,9 @@ export default function SupportPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-6">
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4 sm:p-6">
       <div className="max-w-3xl mx-auto">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between mb-4 sm:mb-6">
           <button
             type="button"
             onClick={() => navigate(-1)}
@@ -65,11 +65,11 @@ export default function SupportPage() {
           <ThemeToggle />
         </div>
 
-        <div className="bg-white rounded-2xl shadow-xl p-8 border border-gray-200 animate-fade-up">
-          <h1 className="text-3xl font-bold text-center text-gray-900 mb-2">
+        <div className="bg-white rounded-2xl shadow-xl p-5 sm:p-8 border border-gray-200 animate-fade-up">
+          <h1 className="text-2xl sm:text-3xl font-bold text-center text-gray-900 mb-2">
             Contact Support
           </h1>
-          <p className="text-center text-gray-600 mb-8">
+          <p className="text-sm sm:text-base text-center text-gray-600 mb-6 sm:mb-8">
             Facing an issue? Submit your problem and our team will review it.
           </p>
 

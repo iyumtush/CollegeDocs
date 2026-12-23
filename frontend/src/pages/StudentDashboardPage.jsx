@@ -394,22 +394,25 @@ export default function StudentDashboardPage() {
       {/* Sticky Frosted Glass Header */}
       <header className="border-b border-gray-200/80 bg-white/85 backdrop-blur-md sticky top-0 z-40 shadow-xs animate-fade-in">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between gap-4">
-            <div className="flex items-center space-x-3">
+          <div className="flex h-16 items-center justify-between gap-2 sm:gap-4">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <img
                 src="/collegedocs-logo.png"
                 alt="CollegeDocs Logo"
-                className="w-10 h-10 object-contain"
+                className="w-9 h-9 sm:w-10 sm:h-10 object-contain shrink-0"
               />
-              <div>
-                <h1 className="text-lg font-bold text-gray-900 leading-tight">CollegeDocs</h1>
-                <p className="text-[11px] font-medium text-blue-600">
-                  Student Portal • KDKCE Nagpur
+              <div className="min-w-0">
+                <h1 className="text-base sm:text-lg font-bold text-gray-900 leading-tight truncate">
+                  CollegeDocs
+                </h1>
+                <p className="text-[11px] font-medium text-blue-600 truncate">
+                  Student Portal
+                  <span className="hidden sm:inline"> • KDKCE Nagpur</span>
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3 sm:gap-4">
+            <div className="flex items-center gap-2 sm:gap-4 shrink-0">
               <ThemeToggle />
               <div className="hidden md:flex items-center rounded-full border border-green-200 bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
                 <StatusDot status="online" label="Auto-sync active" size="sm" />
@@ -436,7 +439,7 @@ export default function StudentDashboardPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
+      <main className="mx-auto max-w-7xl px-4 py-5 sm:py-8 sm:px-6 lg:px-8 space-y-6 sm:space-y-8">
         {!isAccountVerified && (
           <Card
             className={`rounded-2xl border animate-fade-up ${
@@ -992,10 +995,10 @@ export default function StudentDashboardPage() {
                         {approvedHistory.map((request, i) => (
                           <div
                             key={request.id}
-                            className="flex items-center justify-between rounded-xl border border-green-100 bg-green-50/40 p-4 card-hover animate-fade-up"
+                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 rounded-xl border border-green-100 bg-green-50/40 p-4 card-hover animate-fade-up"
                             style={{ animationDelay: `${Math.min(i * 45, 220)}ms` }}
                           >
-                            <div className="space-y-1">
+                            <div className="space-y-1 min-w-0">
                               <p className="font-bold text-sm text-gray-900">
                                 {getDocumentTypeLabel(request.documentType, request.customDocumentName)}
                               </p>
@@ -1003,7 +1006,9 @@ export default function StudentDashboardPage() {
                                 Approved on {formatDate(request.createdAt)}
                               </p>
                             </div>
-                            <Badge className="bg-green-600 text-white border-0">Approved</Badge>
+                            <Badge className="bg-green-600 text-white border-0 self-start sm:self-center">
+                              Approved
+                            </Badge>
                           </div>
                         ))}
                       </div>
@@ -1029,10 +1034,10 @@ export default function StudentDashboardPage() {
                         {rejectedHistory.map((request, i) => (
                           <div
                             key={request.id}
-                            className="flex items-center justify-between rounded-xl border border-red-100 bg-red-50/40 p-4 card-hover animate-fade-up"
+                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 rounded-xl border border-red-100 bg-red-50/40 p-4 card-hover animate-fade-up"
                             style={{ animationDelay: `${Math.min(i * 45, 220)}ms` }}
                           >
-                            <div className="space-y-1">
+                            <div className="space-y-1 min-w-0">
                               <p className="font-bold text-sm text-gray-900">
                                 {getDocumentTypeLabel(request.documentType, request.customDocumentName)}
                               </p>
@@ -1040,7 +1045,9 @@ export default function StudentDashboardPage() {
                                 Rejected on {formatDate(request.createdAt)}
                               </p>
                             </div>
-                            <Badge className="bg-red-600 text-white border-0">Rejected</Badge>
+                            <Badge className="bg-red-600 text-white border-0 self-start sm:self-center">
+                              Rejected
+                            </Badge>
                           </div>
                         ))}
                       </div>
@@ -1091,7 +1098,7 @@ export default function StudentDashboardPage() {
                                 </h4>
                                 <p className="text-xs text-gray-500">
                                   Reference ID:{" "}
-                                  <code className="font-mono text-gray-800 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">
+                                  <code className="font-mono text-gray-800 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200 break-all">
                                     {request.certificateId || "-"}
                                   </code>
                                 </p>
@@ -1106,7 +1113,7 @@ export default function StudentDashboardPage() {
                                 size="sm"
                                 disabled={downloadingId === request.id}
                                 onClick={() => handleDownloadCertificate(request)}
-                                className="inline-flex items-center justify-center bg-green-600 hover:bg-green-700 text-white rounded-xl shadow-sm h-9 px-4 text-xs font-semibold transition-all active:scale-[0.98]"
+                                className="w-full sm:w-auto inline-flex items-center justify-center bg-green-600 hover:bg-green-700 text-white rounded-xl shadow-sm h-9 px-4 text-xs font-semibold transition-all active:scale-[0.98]"
                               >
                                 {downloadingId === request.id ? (
                                   <span className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
@@ -1262,11 +1269,11 @@ export default function StudentDashboardPage() {
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setIsCreateDialogOpen(false)} className="w-full sm:w-auto">
               Cancel
             </Button>
-            <Button type="submit" disabled={creating} className="bg-blue-600 hover:bg-blue-700 text-white">
+            <Button type="submit" disabled={creating} className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white">
               {creating ? "Creating Request..." : "Create Request"}
             </Button>
           </div>
@@ -1294,11 +1301,11 @@ export default function StudentDashboardPage() {
               onChange={(e) => setEditData((prev) => ({ ...prev, email: e.target.value }))}
             />
           </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setIsEditOpen(false)}>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setIsEditOpen(false)} className="w-full sm:w-auto">
               Cancel
             </Button>
-            <Button className="bg-blue-600 hover:bg-blue-700 text-white" onClick={handleSaveProfile}>
+            <Button className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white" onClick={handleSaveProfile}>
               Save
             </Button>
           </div>

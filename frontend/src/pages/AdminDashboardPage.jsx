@@ -490,22 +490,25 @@ export default function AdminDashboardPage() {
       {/* Sticky Frosted Header */}
       <header className="border-b border-gray-200/80 bg-white/85 backdrop-blur-md sticky top-0 z-40 shadow-xs animate-fade-in">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between gap-4">
-            <div className="flex items-center space-x-3">
+          <div className="flex h-16 items-center justify-between gap-2 sm:gap-4">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <img
                 src="/collegedocs-logo.png"
                 alt="CollegeDocs Logo"
-                className="w-10 h-10 object-contain"
+                className="w-9 h-9 sm:w-10 sm:h-10 object-contain shrink-0"
               />
-              <div>
-                <h1 className="text-lg font-bold text-gray-900 leading-tight">CollegeDocs</h1>
-                <p className="text-[11px] font-medium text-blue-600">
-                  Admin Portal • KDKCE Nagpur
+              <div className="min-w-0">
+                <h1 className="text-base sm:text-lg font-bold text-gray-900 leading-tight truncate">
+                  CollegeDocs
+                </h1>
+                <p className="text-[11px] font-medium text-blue-600 truncate">
+                  Admin Portal
+                  <span className="hidden sm:inline"> • KDKCE Nagpur</span>
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3 sm:gap-4">
+            <div className="flex items-center gap-2 sm:gap-4 shrink-0">
               <ThemeToggle />
               <Badge
                 variant="outline"
@@ -539,16 +542,16 @@ export default function AdminDashboardPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
+      <main className="mx-auto max-w-7xl px-4 py-5 sm:py-8 sm:px-6 lg:px-8 space-y-6 sm:space-y-8">
         {/* Compact Admin Header Banner */}
         <Card className="overflow-hidden rounded-2xl border-0 banner-pattern text-white shadow-sm animate-fade-up">
-          <CardContent className="p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <CardContent className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div className="space-y-1">
               <div className="inline-flex items-center gap-2 text-xs font-medium text-blue-100">
-                <UserCheck className="h-4 w-4" />
+                <UserCheck className="h-4 w-4 shrink-0" />
                 Faculty & HOD Verification Console
               </div>
-              <h2 className="text-2xl font-bold tracking-tight">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
                 Verify Institutional Faculty Accounts
               </h2>
               <p className="text-sm text-blue-100 max-w-2xl">
@@ -770,14 +773,14 @@ export default function AdminDashboardPage() {
                         className="rounded-2xl border border-gray-200 bg-white card-hover animate-fade-up"
                         style={{ animationDelay: `${Math.min(idx * 45, 220)}ms` }}
                       >
-                        <CardContent className="p-6 space-y-5">
+                        <CardContent className="p-4 sm:p-6 space-y-4 sm:space-y-5">
                           {/* Top row: identity + badges */}
                           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-                            <div className="flex items-start gap-4">
-                              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-lg font-bold text-white shadow-xs">
+                            <div className="flex items-start gap-3 sm:gap-4 min-w-0">
+                              <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-lg font-bold text-white shadow-xs">
                                 {(fac.name || "F").charAt(0).toUpperCase()}
                               </div>
-                              <div className="space-y-1">
+                              <div className="space-y-1 min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <h3 className="text-base font-bold text-gray-900">
                                     {fac.name || "Unnamed Faculty"}
@@ -789,8 +792,8 @@ export default function AdminDashboardPage() {
                                     {getRoleLabel(fac.role)}
                                   </Badge>
                                 </div>
-                                <p className="text-xs text-gray-600 flex items-center gap-1.5">
-                                  <Mail className="h-3.5 w-3.5 text-gray-400" />
+                                <p className="text-xs text-gray-600 flex items-center gap-1.5 break-all">
+                                  <Mail className="h-3.5 w-3.5 text-gray-400 shrink-0" />
                                   {fac.email}
                                 </p>
                               </div>
@@ -939,7 +942,7 @@ export default function AdminDashboardPage() {
                         size="sm"
                         disabled={Boolean(exportingFormat)}
                         onClick={() => handleExportRecords("pdf")}
-                        className="bg-red-600 hover:bg-red-700 text-white rounded-xl h-9 px-4 text-xs font-semibold"
+                        className="flex-1 sm:flex-none bg-red-600 hover:bg-red-700 text-white rounded-xl h-9 px-3.5 sm:px-4 text-xs font-semibold"
                       >
                         {exportingFormat === "pdf" ? (
                           <span className="mr-1.5 inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
@@ -953,7 +956,7 @@ export default function AdminDashboardPage() {
                         size="sm"
                         disabled={Boolean(exportingFormat)}
                         onClick={() => handleExportRecords("xlsx")}
-                        className="bg-green-600 hover:bg-green-700 text-white rounded-xl h-9 px-4 text-xs font-semibold"
+                        className="flex-1 sm:flex-none bg-green-600 hover:bg-green-700 text-white rounded-xl h-9 px-3.5 sm:px-4 text-xs font-semibold"
                       >
                         {exportingFormat === "xlsx" ? (
                           <span className="mr-1.5 inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
@@ -968,7 +971,7 @@ export default function AdminDashboardPage() {
                         variant="outline"
                         disabled={Boolean(exportingFormat)}
                         onClick={() => handleExportRecords("csv")}
-                        className="border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-xl h-9 px-4 text-xs font-semibold"
+                        className="flex-1 sm:flex-none border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-xl h-9 px-3.5 sm:px-4 text-xs font-semibold"
                       >
                         {exportingFormat === "csv" ? (
                           <span className="mr-1.5 inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
@@ -1039,9 +1042,14 @@ export default function AdminDashboardPage() {
                   { label: "Rejected", val: recordsReport.summary?.rejectedCount || 0, color: "text-red-600" },
                   { label: "With HOD", val: recordsReport.summary?.withHodCount || 0, color: "text-indigo-600" },
                   { label: "Pending (CI)", val: recordsReport.summary?.pendingCount || 0, color: "text-yellow-600" },
-                ].map((s) => (
-                  <Card key={s.label} className="rounded-xl border border-gray-200 bg-white text-center p-4">
-                    <div className={`text-2xl font-bold ${s.color}`}>{s.val}</div>
+                ].map((s, idx) => (
+                  <Card
+                    key={s.label}
+                    className={`rounded-xl border border-gray-200 bg-white text-center p-3.5 sm:p-4 ${
+                      idx === 4 ? "col-span-2 sm:col-span-1" : ""
+                    }`}
+                  >
+                    <div className={`text-xl sm:text-2xl font-bold ${s.color}`}>{s.val}</div>
                     <div className="text-[11px] text-gray-500 mt-0.5">{s.label}</div>
                   </Card>
                 ))}

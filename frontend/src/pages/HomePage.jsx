@@ -533,7 +533,7 @@ export default function HomePage() {
   );
 
   const renderOtpBoxes = (tabId) => (
-    <div className="flex justify-between gap-2">
+    <div className="flex justify-between gap-1.5 sm:gap-2">
       {loginOtp.map((digit, index) => (
         <input
           key={`${tabId}-otp-${index}`}
@@ -541,7 +541,7 @@ export default function HomePage() {
           inputMode="numeric"
           maxLength={1}
           autoComplete="one-time-code"
-          className="w-11 h-12 sm:w-12 text-center text-lg font-semibold border border-gray-300 rounded-xl shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition"
+          className="flex-1 min-w-0 max-w-12 h-11 sm:h-12 text-center text-base sm:text-lg font-semibold border border-gray-300 rounded-xl shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition"
           value={digit}
           onChange={(e) => {
             const raw = e.target.value.replace(/\D/g, "");
@@ -688,30 +688,32 @@ export default function HomePage() {
       {/* Header */}
       <header className="bg-white shadow-sm border-b">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center py-6">
-            <div className="flex items-center space-x-4">
+          <div className="flex justify-between items-center py-3.5 sm:py-5 gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
               <img
                 src="/collegedocs-logo.png"
                 alt="CollegeDocs Logo"
-                className="w-14 h-14 object-contain"
+                className="w-10 h-10 sm:w-14 sm:h-14 object-contain shrink-0"
               />
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">CollegeDocs</h1>
-                <p className="text-xs text-blue-600 font-medium">KDKCE Nagpur</p>
-                <p className="text-sm text-gray-600">
+              <div className="min-w-0">
+                <h1 className="text-lg sm:text-2xl font-bold text-gray-900 leading-tight">
+                  CollegeDocs
+                </h1>
+                <p className="text-[11px] sm:text-xs text-blue-600 font-medium">KDKCE Nagpur</p>
+                <p className="hidden sm:block text-sm text-gray-600 truncate">
                   Smart Academic Document Management System
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center space-x-3">
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               <ThemeToggle />
               <Badge
                 variant="outline"
                 className={
                   isOnline
-                    ? "text-green-700 border-green-200 bg-green-50"
-                    : "text-red-700 border-red-200 bg-red-50"
+                    ? "text-green-700 border-green-200 bg-green-50 text-[11px] sm:text-xs px-2 sm:px-2.5"
+                    : "text-red-700 border-red-200 bg-red-50 text-[11px] sm:text-xs px-2 sm:px-2.5"
                 }
               >
                 <StatusDot
@@ -727,16 +729,16 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="grid lg:grid-cols-2 gap-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8">
+        <div className="grid lg:grid-cols-2 gap-6 sm:gap-8">
           {/* Left Column - Hero Section */}
-          <div className="space-y-8">
+          <div className="space-y-6 sm:space-y-8">
             <div className="text-center lg:text-left">
-              <h2 className="text-4xl font-bold tracking-tight leading-tight text-gray-900 mb-4">
+              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight text-gray-900 mb-3 sm:mb-4">
                 Digital Documents
                 <span className="text-blue-600 block mt-1">Management System</span>
               </h2>
-              <p className="text-lg sm:text-xl leading-relaxed text-gray-600">
+              <p className="text-base sm:text-lg lg:text-xl leading-relaxed text-gray-600">
                 A secure digital platform for students and faculty to request,
                 approve, track, and receive academic documents online through a
                 multi-level approval workflow.
@@ -1417,7 +1419,7 @@ export default function HomePage() {
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-4">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                             <div>
                               <Label className="font-normal text-sm">Role</Label>
                               <select
@@ -1479,7 +1481,7 @@ export default function HomePage() {
 
                           {registerRole === "STUDENT" && (
                             <>
-                              <div className="grid grid-cols-2 gap-4">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                                 <div>
                                   <Label>Course</Label>
                                   <select
@@ -1551,7 +1553,7 @@ export default function HomePage() {
                                   </select>
                                 </div>
                               )}
-                              <div className="grid grid-cols-2 gap-4">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                                 <div>
                                   <Label>College ID</Label>
                                   <Input
@@ -1685,24 +1687,24 @@ export default function HomePage() {
             </Card>
 
             {/* Quick Stats */}
-            <div className="mt-6 grid grid-cols-3 gap-4">
-              <Card className="text-center p-4 shadow-sm border border-gray-200 bg-white">
-                <div className="text-2xl font-bold text-blue-600">
+            <div className="mt-5 sm:mt-6 grid grid-cols-3 gap-2.5 sm:gap-4">
+              <Card className="text-center p-3 sm:p-4 shadow-sm border border-gray-200 bg-white">
+                <div className="text-xl sm:text-2xl font-bold text-blue-600">
                   {statsLoading ? "..." : <AnimatedCounter value={stats.students} />}
                 </div>
-                <div className="text-xs text-gray-600 mt-1">Active Students</div>
+                <div className="text-[11px] sm:text-xs text-gray-600 mt-1">Active Students</div>
               </Card>
-              <Card className="text-center p-4 shadow-sm border border-gray-200 bg-white">
-                <div className="text-2xl font-bold text-green-600">
+              <Card className="text-center p-3 sm:p-4 shadow-sm border border-gray-200 bg-white">
+                <div className="text-xl sm:text-2xl font-bold text-green-600">
                   {statsLoading ? "..." : <AnimatedCounter value={stats.faculty} />}
                 </div>
-                <div className="text-xs text-gray-600 mt-1">Faculty Members</div>
+                <div className="text-[11px] sm:text-xs text-gray-600 mt-1">Faculty Members</div>
               </Card>
-              <Card className="text-center p-4 shadow-sm border border-gray-200 bg-white">
-                <div className="text-2xl font-bold text-purple-600">
+              <Card className="text-center p-3 sm:p-4 shadow-sm border border-gray-200 bg-white">
+                <div className="text-xl sm:text-2xl font-bold text-purple-600">
                   {statsLoading ? "..." : <AnimatedCounter value={stats.documents} />}
                 </div>
-                <div className="text-xs text-gray-600 mt-1">Documents Issued</div>
+                <div className="text-[11px] sm:text-xs text-gray-600 mt-1">Documents Issued</div>
               </Card>
             </div>
           </div>
@@ -1710,10 +1712,10 @@ export default function HomePage() {
       </main>
 
       {/* Footer */}
-      <footer className="bg-gray-900 text-white mt-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <footer className="bg-gray-900 text-white mt-12 sm:mt-16">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           <div className="text-center">
-            <p className="text-gray-400">
+            <p className="text-xs sm:text-sm text-gray-400">
               © {new Date().getFullYear()} KDK College of Engineering, Nagpur. All rights reserved.
             </p>
             <p className="text-sm text-gray-500 mt-2">

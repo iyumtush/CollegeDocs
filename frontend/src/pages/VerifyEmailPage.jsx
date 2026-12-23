@@ -127,9 +127,9 @@ export default function VerifyEmailPage() {
         </div>
       </header>
 
-      <main className="flex-1 flex items-center justify-center p-6">
+      <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
         <Card className="w-full max-w-md rounded-2xl border border-gray-200 bg-white shadow-xl animate-fade-up">
-          <CardContent className="p-8 text-center space-y-5">
+          <CardContent className="p-5 sm:p-8 text-center space-y-5">
             <div
               className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border ${config.iconBg}`}
             >

@@ -187,7 +187,7 @@ export function Dialog({ open, onClose, children, maxWidth = "max-w-[500px]" }) 
     >
       <div
         className={cn(
-          "relative w-full max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-gray-200 animate-dialog-in",
+          "relative w-full max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-4 sm:p-6 shadow-2xl border border-gray-200 animate-dialog-in",
           maxWidth
         )}
       >

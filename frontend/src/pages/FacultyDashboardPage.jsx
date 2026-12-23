@@ -258,22 +258,25 @@ export default function FacultyDashboardPage() {
       {/* Sticky Frosted Glass Header */}
       <header className="border-b border-gray-200/80 bg-white/85 backdrop-blur-md sticky top-0 z-40 shadow-xs animate-fade-in">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between gap-4">
-            <div className="flex items-center space-x-3">
+          <div className="flex h-16 items-center justify-between gap-2 sm:gap-4">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <img
                 src="/collegedocs-logo.png"
                 alt="CollegeDocs Logo"
-                className="w-10 h-10 object-contain"
+                className="w-9 h-9 sm:w-10 sm:h-10 object-contain shrink-0"
               />
-              <div>
-                <h1 className="text-lg font-bold text-gray-900 leading-tight">CollegeDocs</h1>
-                <p className="text-[11px] font-medium text-blue-600">
-                  Faculty Portal • KDKCE Nagpur
+              <div className="min-w-0">
+                <h1 className="text-base sm:text-lg font-bold text-gray-900 leading-tight truncate">
+                  CollegeDocs
+                </h1>
+                <p className="text-[11px] font-medium text-blue-600 truncate">
+                  Faculty Portal
+                  <span className="hidden sm:inline"> • KDKCE Nagpur</span>
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3 sm:gap-4">
+            <div className="flex items-center gap-2 sm:gap-4 shrink-0">
               <ThemeToggle />
               <Badge
                 variant="outline"
@@ -307,7 +310,7 @@ export default function FacultyDashboardPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
+      <main className="mx-auto max-w-7xl px-4 py-5 sm:py-8 sm:px-6 lg:px-8 space-y-6 sm:space-y-8">
         {/* Admin Verification Status Banner */}
         {!isVerified && (
           <Card
@@ -780,7 +783,7 @@ export default function FacultyDashboardPage() {
                                       }))
                                     }
                                     placeholder="e.g. 85.50"
-                                    className="w-36 border border-blue-200 rounded-xl px-3 py-2 bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                                    className="w-full sm:w-36 border border-blue-200 rounded-xl px-3 py-2 bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/40"
                                   />
                                   <span className="text-xs text-gray-600">
                                     Required before approving Attendance certificates.
@@ -808,10 +811,10 @@ export default function FacultyDashboardPage() {
                                 />
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-3">
+                              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3">
                                 <Button
                                   disabled={!isVerified || isApproving || isRejecting}
-                                  className="bg-green-600 hover:bg-green-700 text-white rounded-xl h-10 px-5 font-semibold shadow-xs transition-all active:scale-[0.98]"
+                                  className="w-full sm:w-auto bg-green-600 hover:bg-green-700 text-white rounded-xl h-10 px-5 font-semibold shadow-xs transition-all active:scale-[0.98]"
                                   onClick={() => {
                                     if (
                                       isCI &&
@@ -834,7 +837,7 @@ export default function FacultyDashboardPage() {
                                 <Button
                                   variant="outline"
                                   disabled={!isVerified || isApproving || isRejecting}
-                                  className="bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 border-red-200 rounded-xl h-10 px-5 font-semibold transition-all active:scale-[0.98]"
+                                  className="w-full sm:w-auto bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 border-red-200 rounded-xl h-10 px-5 font-semibold transition-all active:scale-[0.98]"
                                   onClick={() => updateStatus(req.id, "REJECTED")}
                                 >
                                   {isRejecting ? (
